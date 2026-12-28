@@ -184,10 +184,10 @@ Refs: AR-26
 - ⚠️ Changes to CI, hooks, or `release-please` config
 - ⚠️ Deleting files not created in the current ticket
 
-### Technical guards (set up in AR-10, AR-15)
-- `pre-commit` with `gitleaks` (blocks secrets) and `ruff`
-- Branch protection on `main` + `CODEOWNERS` requiring the owner's approval
-- `gitleaks` in CI as well
+### Technical guards
+- `pre-commit` with `gitleaks` blocks secrets before every commit (set up in AR-10); `ruff` joins it in AR-12
+- Branch protection on `main`: merge only through a PR, linear history, no force push. No required approvals, because GitHub does not let authors approve their own PR
+- `gitleaks` in CI as well (AR-15)
 
 ---
 

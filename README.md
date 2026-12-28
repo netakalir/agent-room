@@ -17,3 +17,10 @@ AI agents that do recurring work on a schedule, read only what you allow, and as
 | `.claude/agents/` | Code review agents |
 
 `api` and `worker` are separate processes in one package and do not import each other.
+
+## Setup
+
+```bash
+brew install pre-commit gitleaks
+pre-commit install
+```
