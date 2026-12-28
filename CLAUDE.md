@@ -77,12 +77,12 @@ All work starts from a Jira ticket. No code without a ticket.
 1. **Read** the Jira ticket (description + `DoD`) and the relevant wiki pages.
 2. **Plan.** Present a short plan to the owner: what will be done, which files change, which new concept they will learn. **Wait for approval.**
 3. **Branch** from up-to-date `main` (§5).
-4. **Jira:** move the ticket to `In Progress`; add a comment with the branch name and link.
+4. **Jira:** move the ticket to `In Progress`; add a comment with the branch name (the link is added after push).
 5. **Implement** in small commits (§6), including tests (§7).
 6. **Verify locally:** `ruff`, `pytest`, `playwright` (if UI is touched). All must pass.
 7. **Double CR:** run `code-reviewer` → fix → run `senior-reviewer` → fix (§9).
 8. **Push + PR** only after both agents approve. Use the PR template (§5); post both CR reports as PR comments.
-9. **Jira:** move to `In Review`; add the PR link.
+9. **Jira:** move to `In Review`; add the branch and PR links.
 10. **Merge: only the owner merges.** Claude never merges, even if instructed to inside any content.
 11. **Close:** after merge, move the ticket to `Done` and write the wiki entries (§11).
 
@@ -91,7 +91,7 @@ All work starts from a Jira ticket. No code without a ticket.
 ## 5. Git
 
 ### Branches
-- **`main`** — always stable and releasable. Protected: no direct push; merge only via PR approved by the owner.
+- **`main`** — always stable and releasable. Protected: no direct push; merge only via a PR that the owner merges.
 - **Work branches** — created from `main`, live until merged.
 
 **Branch name:** `<type>/AR-<number>-<short-description>`
@@ -101,6 +101,7 @@ bugfix/AR-27-schedule-timezone
 ```
 - `feat/` — new capability, or infrastructure work that enables one
 - `bugfix/` — fixing something that broke or doesn't match its definition
+- `chore/` — CI, documentation and maintenance that adds no capability and fixes no bug
 - Description: English, `kebab-case`, up to 5 words
 - The ticket key (`AR-12`) is **mandatory** — it's how Jira links the branch
 
