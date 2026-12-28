@@ -99,9 +99,9 @@ All work starts from a Jira ticket. No code without a ticket.
 feat/AR-12-python-uv-setup
 bugfix/AR-27-schedule-timezone
 ```
-- `feat/` — new capability, or infrastructure work that enables one
+- `feat/` — new capability, or application infrastructure that enables one
 - `bugfix/` — fixing something that broke or doesn't match its definition
-- `chore/` — CI, documentation and maintenance that adds no capability and fixes no bug
+- `chore/` — CI, documentation and maintenance, unless it fixes a bug
 - Description: English, `kebab-case`, up to 5 words
 - The ticket key (`AR-12`) is **mandatory** — it's how Jira links the branch
 
@@ -246,7 +246,7 @@ The labels stay in English; the "why" and explanations are written to the owner 
 
 **Jira** (Claude updates):
 - Ticket status at each workflow step (§4)
-- A comment with the branch link when created, and the PR link when opened
+- A comment with the branch name when created; the branch and PR links after push
 - A bug or task discovered mid-work → new ticket, after the owner approves
 
 **Obsidian** (Claude writes, following the schema in the wiki's own `CLAUDE.md`; wiki content is in Hebrew):
