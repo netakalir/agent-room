@@ -30,3 +30,5 @@ last_updated: 2026-12-28
 ## 2026-12-29
 - **sprint 1** — הספרינט התחיל (27/12–3/1). ‏AR-9 הושלם: ‏`OrbStack` מותקן, ‏`docker run hello-world` עובד, ה-context הוא `orbstack`
 - **decision** — נוסף [[0007-agent-team]]: צוות של שישה סוכנים (`planner`, `builder`, `designer`, `tester`, `bug-hunter`, `architect`), ‏merge אוטומטי דרך gates, reviewers על Gemini, ה-wiki עובר ל-repo. ל-[[0005-mobile-flutter]] נוספה הערה שההחלטה לא הוכרעה
+- **repo** — AR-44: ה-wiki עבר ל-`docs/wiki/` ב-repo (PR 3). ב-vault נשארו רק `raw/` ו-symlink
+- **env** — AR-12: ‏`backend/pyproject.toml` עם `uv`, ‏Python 3.12, ‏`ruff` ו-`pytest`. ‏`ruff` נוסף ל-`pre-commit`. נוסף [[python-tooling-uv]]
