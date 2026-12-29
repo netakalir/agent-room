@@ -1,0 +1,44 @@
+---
+title: כלי Python ב-backend — uv, ruff ו-pytest
+tags: [agent-room, concept, python, tooling]
+sources: [AR-12]
+last_updated: 2026-12-29
+---
+
+# כלי Python ב-backend: `uv`, `ruff` ו-`pytest`
+
+‏`uv` מנהל את Python ואת התלויות של ה-backend, ‏`ruff` בודק ומעצב קוד, ו-`pytest` מריץ בדיקות. ביחד הם ממלאים את התפקיד ש-Maven, ‏Checkstyle ו-JUnit ממלאים ב-Java.
+
+## ההשוואה ל-Java
+| Python | Java/Spring | מה זה עושה |
+|---|---|---|
+| `pyproject.toml` | `pom.xml` | הגדרת החבילה, התלויות וההגדרות של הכלים |
+| `uv.lock` | גרסאות נעולות ב-`pom.xml` | הגרסה המדויקת של כל תלות, כדי שכולם יקבלו אותו דבר |
+| `.python-version` | `maven.compiler.release` | גרסת השפה (כאן 3.12) |
+| `uv sync` | `mvn install` | מתקין את כל התלויות ב-`.venv` |
+| `uv run pytest` | `mvn test` | מריץ את הבדיקות |
+| `uv add --dev X` | `<scope>test</scope>` | תלות שנדרשת רק בפיתוח, לא ב-production |
+| `ruff check` | Checkstyle / SpotBugs | מוצא בעיות בקוד |
+| `ruff format` | Spotless | מעצב את הקוד אוטומטית |
+
+## למה `uv`
+- כלי אחד במקום ארבעה (`pyenv`, `pip`, `venv`, `pip-tools`)
+- מהיר מאוד (כתוב ב-Rust)
+- מתקין בעצמו את גרסת Python הנכונה, כך שלא משנה מה מותקן על המחשב
+
+## `.venv`
+סביבה וירטואלית: תיקייה בתוך `backend/` שמכילה את Python ואת התלויות של הפרויקט הזה בלבד. היא לא נכנסת ל-git. ‏`uv run` משתמש בה אוטומטית. ב-Java אין מקבילה ישירה, כי כל פרויקט ממילא מקבל classpath משלו.
+
+## איך זה מחובר לשאר
+- `pre-commit` מריץ `ruff check` ו-`ruff format --check` לפני כל commit
+- ה-CI (‏AR-15) יריץ את אותן פקודות על כל PR
+- ההגדרות של `ruff` ושל `pytest` נמצאות בתוך `pyproject.toml`, ולא בקבצים נפרדים
+
+## פקודות שימושיות
+```bash
+cd backend
+uv sync                  # התקנה
+uv run pytest            # בדיקות
+uv run ruff check .      # lint
+uv run ruff format .     # עיצוב
+```

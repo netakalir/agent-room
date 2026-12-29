@@ -33,6 +33,7 @@ last_updated: 2026-12-29
 ## מושגים
 - [[git-workflow]] — ענפים, commits, ‏PR, ‏rebase ושחרורים אוטומטיים (דף לימוד)
 - [[containers-vs-vms]] — מה זה container, ולמה על Mac צריך VM (`OrbStack`)
+- [[python-tooling-uv]] — ‏`uv`, ‏`ruff` ו-`pytest`, בהשוואה ל-Maven ו-JUnit
 - [[monorepo-and-branch-protection]] — מבנה ה-repo, הגנה על `main` וסריקת סודות
 
 ## סשנים
