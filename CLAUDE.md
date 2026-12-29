@@ -4,7 +4,7 @@ A platform where anyone creates purpose-built AI agents that run and ask for app
 The owner and Claude work together: **Claude writes the code; the owner directs, reviews and approves merges.**
 The project has two equal goals: a working product, and the owner's learning. Every decision should serve both.
 
-- Knowledge, decisions, personas: a private Obsidian wiki (path in `CLAUDE.local.md`)
+- Knowledge, decisions, personas: the wiki in `docs/wiki/` (schema in `docs/wiki/CLAUDE.md`; the owner reads it in Obsidian)
 - Tickets: Jira, space `AR` (site in `CLAUDE.local.md`)
 - **Talk to the owner in Hebrew**, with technical terms in backticks. Code, commits, branches and PR titles are in English.
 
@@ -57,6 +57,9 @@ agent-room/
 │   │   └── routes/
 │   └── tests/                # Playwright (e2e)
 ├── infra/                    # compose.yaml, Dockerfiles
+├── docs/
+│   ├── wiki/                 # project wiki (Hebrew), see §11
+│   └── backlog.md
 ├── .claude/agents/           # CR agents
 ├── .github/workflows/        # CI, release
 ├── CLAUDE.md
@@ -242,17 +245,18 @@ The labels stay in English; the "why" and explanations are written to the owner 
 
 ---
 
-## 11. Documentation — Jira and Obsidian
+## 11. Documentation — Jira and the wiki
 
 **Jira** (Claude updates):
 - Ticket status at each workflow step (§4)
 - A comment with the branch name when created; the branch and PR links after push
 - A bug or task discovered mid-work → new ticket, after the owner approves
 
-**Obsidian** (Claude writes, following the schema in the wiki's own `CLAUDE.md`; wiki content is in Hebrew):
-- **New concept** → page in `wiki/concepts/`
-- **Architectural decision** → ADR in `wiki/decisions/`
-- **End of session** → `wiki/sessions/YYYY-MM-DD.md` + update `index.md`, `log.md`, `overview.md`
+**Wiki** in `docs/wiki/` (Claude writes, following `docs/wiki/CLAUDE.md`; content is in Hebrew). Wiki changes go through a branch and PR like code:
+- **New concept** → page in `docs/wiki/concepts/`
+- **Architectural decision** → ADR in `docs/wiki/decisions/`
+- **End of session** → `docs/wiki/sessions/YYYY-MM-DD.md` + update `index.md`, `log.md`, `overview.md`
+- Raw sources (`raw/`) stay in the owner's private vault and never enter the repo
 
 ---
 
