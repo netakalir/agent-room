@@ -124,7 +124,7 @@ bugfix/AR-27-schedule-timezone
 ### History
 - **Never** `git push --force` to `main`. On work branches, only `--force-with-lease`, only after a rebase.
 - Never rewrite merged history.
-- Delete the branch after merge.
+- Keep merged branches on GitHub as history; never delete a remote branch. Local branches may be deleted after merge.
 
 ### Releases and tags
 - Automated with `release-please` (GitHub Action):
