@@ -117,7 +117,7 @@ def test_a_network_failure_keeps_the_report_of_what_already_happened() -> None:
 
     planner.apply_actions(FlakyJira(), actions, report)
 
-    assert report == ["comment AR-1", "failed: comment: slow", "comment AR-3"]
+    assert report == ["comment AR-1", "failed: comment: slow, the rest was not attempted"]
 
 
 def recorder(calls: list[tuple]):
@@ -198,3 +198,19 @@ def test_the_snapshot_lists_sprints_and_both_queues() -> None:
     assert "1\tactive\tS1" in text
     assert text.index("# Open sprint") < text.index("AR-1") < text.index("# Backlog")
     assert "AR-2" in text.split("# Backlog")[1]
+
+
+@pytest.mark.parametrize("error", [TimeoutError("slow"), planner.jira_script.JiraError("429")])
+def test_the_summary_is_published_even_when_jira_stays_down(error: Exception) -> None:
+    class DownJira(FakeJira):
+        def search(self, jql: str) -> list[dict]:
+            raise error
+
+    calls: list[tuple] = []
+    run = recorder(calls)
+    tools = planner.pipeline.Tools(git=run, gh=run, jira=run)
+
+    planner.publish_summary(tools, DownJira(), "o/r", "owner", ["comment AR-1"])
+
+    assert "unavailable" in calls[-1][-1]
+    assert "comment AR-1" in calls[-1][-1]

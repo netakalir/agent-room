@@ -50,11 +50,11 @@ SPECS = {
 def check_action(action: Any, project: str) -> None:
     spec = SPECS.get(action.get("op")) if isinstance(action, dict) else None
     if spec is None:
-        raise pipeline.PipelineError(f"unknown action: {action}")
+        raise pipeline.PipelineError("unknown action")
     fields = {name: value for name, value in action.items() if name != "op"}
     known = {*spec.required, *spec.optional}
     if not set(spec.required) <= set(fields) or not set(fields) <= known:
-        raise pipeline.PipelineError(f"wrong fields for {action['op']}: {sorted(fields)}")
+        raise pipeline.PipelineError(f"wrong fields for {action['op']}")
     for name, value in fields.items():
         check_field(name, value, project)
 
@@ -76,7 +76,7 @@ def check_field(name: str, value: Any, project: str) -> None:
     else:
         valid = isinstance(value, str) and bool(value.strip())
     if not valid:
-        raise pipeline.PipelineError(f"invalid {name}: {value!r}")
+        raise pipeline.PipelineError(f"invalid {name}")
 
 
 def perform(jira: Any, action: Action) -> str:
@@ -125,8 +125,11 @@ def apply_actions(jira: Any, actions: Any, report: list[str]) -> None:
     for action in actions:
         try:
             report.append(perform(jira, action))
-        except (jira_script.JiraError, OSError) as error:
+        except jira_script.JiraError as error:
             report.append(f"failed: {action['op']}: {error}")
+        except OSError as error:
+            report.append(f"failed: {action['op']}: {error}, the rest was not attempted")
+            return
 
 
 def pack(workdir: Path) -> str:
@@ -199,6 +202,15 @@ def summary_body(
     )
 
 
+def needs_human(jira: Any) -> list[str]:
+    query = f'project = "{jira.project}" AND labels = needs-human AND status != Done'
+    try:
+        issues = jira.search(query)
+    except (jira_script.JiraError, OSError):
+        return ["the list is unavailable, Jira did not answer"]
+    return [f"{i['key']} {i['fields'].get('summary', '')}" for i in issues]
+
+
 def publish_summary(
     tools: pipeline.Tools, jira: Any, repository: str, owner: str, report: Sequence[str]
 ) -> None:
@@ -220,8 +232,7 @@ def publish_summary(
         "--jq",
         r'.[] | "#\(.number) \(.title)"',
     ).splitlines()
-    query = f'project = "{jira.project}" AND labels = needs-human AND status != Done'
-    stuck = [f"{i['key']} {i['fields'].get('summary', '')}" for i in jira.search(query)]
+    stuck = needs_human(jira)
     body = summary_body(now.date().isoformat(), merged, report, stuck)
     description = "Daily summary of the agents"
     tools.gh(
@@ -351,10 +362,10 @@ def main(argv: Sequence[str], environment: Mapping[str, str]) -> int:
     try:
         commands[command]()
     except (pipeline.PipelineError, jira_script.JiraError) as error:
-        print(f"::error::planner: {error}")
+        print(f"::error::planner: {' '.join(str(error).split())}", file=sys.stderr)
         return 1
     except subprocess.CalledProcessError as error:
-        print(f"::error::planner: {error.stderr}")
+        print(f"::error::planner: {' '.join(str(error.stderr).split())}", file=sys.stderr)
         return 1
     return 0
 
