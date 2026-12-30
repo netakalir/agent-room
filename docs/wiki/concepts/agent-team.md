@@ -7,7 +7,10 @@ last_updated: 2026-12-30
 
 # איך בנוי צוות הסוכנים
 
-הצוות של [[0007-agent-team]] הוא אוסף של `workflows` ב-`GitHub Actions`. כל סוכן הוא job שמקבל זהות משלו, מריץ מודל עם prompt והרשאות מצומצמות, ומשאיר את התוצאה ב-PR או ב-Jira. הבטיחות לא נשענת על ה-prompt אלא על בדיקות ש-GitHub אוכף.
+הצוות של [[0007-agent-team]] הוא אוסף של `workflows` ב-`GitHub Actions`. כל סוכן הוא כמה jobs שפועלים בזהות משלו: אחד מריץ את המודל, ואחרים עושים את הפעולות שדורשות הרשאות. הבטיחות לא נשענת על ה-prompt אלא על בידוד ועל בדיקות ש-GitHub אוכף.
+
+> [!note] מצב נוכחי
+> עוד לא רץ אף סוכן. ה-reviewers (`bug-hunter`, ‏`architect`, ‏AR-49) נבנים בנפרד, וה-gates נאכפים רק אחרי שיוגדרו ב-branch protection.
 
 ## GitHub App מול משתמש
 | | משתמש | `GitHub App` |
@@ -20,26 +23,39 @@ last_updated: 2026-12-30
 ב-Spring זה דומה ל-`client credentials` ב-OAuth: לשירות יש זהות משלו, והוא לא מתחפש למשתמש. ב-workflow ה-action ‏`actions/create-github-app-token` מחליף את המפתח ב-token. לא משתמשים ב-`GITHUB_TOKEN` לכתיבה, גם כדי שכל פעולה תהיה מזוהה, וגם כי אירועים שהוא יוצר לא מפעילים workflows אחרים.
 
 ## Triggers: מה מעיר סוכן
-- **`workflow_dispatch`** — כפתור "Run workflow" (או קריאת API). כך מפעילים היום את `builder`, ‏`designer` ו-`planner`.
+- **`workflow_dispatch`** — כפתור "Run workflow" (או קריאת API). כך יופעלו בשלב הראשון `builder`, ‏`designer` ו-`planner`.
 - **אירועים** — `pull_request` (נפתח, עודכן, נסגר) ו-`pull_request_review`. כך `tester` מתעורר על PR, ‏`builder` מתקן אחרי `changes_requested`, ו-`planner` סוגר ticket אחרי merge.
 - **`schedule`** — ‏`cron`. עוד לא מוגדר: מפעילים אותו רק אחרי שהריצות הידניות עובדות.
 
-`concurrency group` מבטיח שרק `builder` אחד רץ בכל רגע, בדומה ל-`synchronized` על משאב אחד.
+`concurrency group` מבטיח שרק `builder` אחד רץ בכל רגע. זה לא בדיוק `synchronized`: ‏GitHub שומר רק ריצה ממתינה אחת, וריצה ממתינה ישנה מבוטלת.
+
+## שלושה jobs: בידוד במקום אמון
+המודל מריץ טסטים, כלומר מריץ קוד שהוא עצמו כתב. כל מה שנמצא על אותו `runner` חשוף לקוד הזה. בגרסה הראשונה הסוכן רץ באותו job עם ה-token לכתיבה ועם ה-credentials של Jira, וה-CR מצא שהוא יכול לשכתב את הסקריפטים שרצים אחריו. לכן הפיצול:
+
+| job | מה רץ בו | אילו סודות |
+|---|---|---|
+| `prepare` | קוד קבוע: לקיחת ticket, איסוף נתונים | ‏App ו-Jira |
+| `agent` | המודל | רק ה-token של `Claude`. ל-GitHub קריאה בלבד |
+| `publish` (ב-`planner`: ‏`apply`) | קוד קבוע על `runner` נקי | ‏App, ובמידת הצורך Jira |
+
+בין ה-jobs עוברים רק נתונים: `git bundle` (קובץ עם commits) או רשימת פעולות. ‏`publish` לא מריץ שום דבר מהם, אלא בודק אותם ורק אז עושה `push`. ב-Spring זה דומה להפרדה בין קלט לא אמין לשכבת השירות: ה-controller לא סומך על ה-client, ומאמת לפני שהוא כותב ל-DB.
 
 ## claude-code-action
 ה-action הרשמי שמריץ את `Claude Code` בתוך job. נותנים לו:
 - `prompt` — כאן: "עקוב אחרי `.github/prompts/builder.md`"
-- `claude_args` — ‏`--allowedTools` עם רשימה מפורשת. אין `git push` ואין `gh`
-- `github_token` — ה-token של ה-App
+- `claude_args` — ‏`--allowedTools` עם רשימה מפורשת. אין `git push` ואין `gh`. ל-`planner` אין shell בכלל
+- `github_token` — ה-token של ה-job, לקריאה בלבד
 - `allowed_bots` — אילו bots מותר להם להפעיל אותו. לעולם לא `*`
 
-**עיקרון:** מה שדטרמיניסטי לא נותנים למודל. לקיחת ticket, ‏push, פתיחת PR ועדכון Jira הם צעדים רגילים ב-workflow. המודל רק כותב קוד, ולכן `builder` בכלל לא מקבל את ה-credentials של Jira.
+**עיקרון:** מה שדטרמיניסטי לא נותנים למודל. לקיחת ticket, ‏push, פתיחת PR ועדכון Jira הם קוד רגיל עם טסטים.
 
 ## Reviewers ממודל אחר
-`bug-hunter` ו-`architect` רצים על `Gemini`. מודל שבודק את עצמו נוטה לפספס את אותן טעויות. הם משאירים `review` רגיל של GitHub (`APPROVED` או `CHANGES_REQUESTED`), ואחרי 3 דחיות ה-PR מקבל `needs-human`.
+לפי התכנון `bug-hunter` ו-`architect` ירוצו על `Gemini`. מודל שבודק את עצמו נוטה לפספס את אותן טעויות. הם ישאירו `review` רגיל של GitHub (`APPROVED` או `CHANGES_REQUESTED`), ואחרי 3 דחיות ה-PR יקבל `needs-human`.
 
 ## Required checks כ-gates
-`auto-merge` ממזג רק כשכל ה-`required status checks` ירוקים: `lint`, ‏`test`, ‏`secrets`, ‏`path-guard`, ‏`bug-hunter`, ‏`architect` (ראו [[ci-github-actions]]). בלי הגדרה כזו אין gate. לכן `builder` בודק שה-checks נדרשים לפני שהוא מפעיל `auto-merge`, ואם לא, משאיר את ה-PR פתוח.
+`auto-merge` ממזג רק כשכל ה-`required status checks` ירוקים: `lint`, ‏`test`, ‏`secrets`, ‏`path-guard`, ‏`bug-hunter`, ‏`architect`, ‏`tester` (ראו [[ci-github-actions]]). בלי הגדרה כזו אין gate. לכן לפני הפעלת `auto-merge` נבדק שכל השבעה מוגדרים כנדרשים, ואם לא, ה-PR נשאר פתוח.
+
+‏`tester` הוא check שנכשל אם PR של סוכן לא נבדק, כדי ש-`auto-merge` לא יקדים אותו.
 
 ## Kill switch ו-allowlist
 הצעד הראשון בכל job של סוכן הוא `agent-guard`:
@@ -47,11 +63,11 @@ last_updated: 2026-12-30
 - ‏`github.actor` חייב להופיע ב-`AGENT_ACTORS`
 - PR מ-fork נדחה
 
-הוא נטען מ-`main` (`netakalir/agent-room/...@main`), כך ש-PR לא יכול להחליף אותו.
+הוא נטען מ-`main` (`netakalir/agent-room/...@main`), כך ש-PR לא יכול להחליף את תוכנו. להסיר את הצעד מה-workflow עצמו סוכן לא יכול, כל עוד לאף App אין הרשאת `Workflows`.
 
 ## path-guard ו-CODEOWNERS
 - **`path-guard`** — ‏check שבודק לפי מחבר ה-PR אילו קבצים מותר לו לשנות, ושה-diff לא עולה על 400 שורות.
-- **`CODEOWNERS`** — שינוי בנתיב אדום דורש אישור שלך.
+- **`CODEOWNERS`** — שינוי בנתיב אדום ידרוש אישור שלך, אחרי שתפעיל `Require review from Code Owners`.
 - **`PreToolUse` hook** — חוסם `Edit` ו-`Write` עוד בזמן הריצה. זו נוחות ולא חומה: דרך `Bash` אפשר לעקוף אותו, ולכן ה-check ב-CI הוא הקובע.
 
 ### מה למדנו מה-CR
@@ -64,7 +80,7 @@ last_updated: 2026-12-30
 ה-repo ציבורי, וכל אחד יכול לכתוב comment. טקסט כזה שמגיע למודל הוא קלט לא אמין, כמו קלט משתמש ב-SQL.
 - רק actors מ-`AGENT_ACTORS` מפעילים סוכן, ואין `pull_request_target`
 - בסבב תיקון `builder` מקבל רק reviews של שני ה-reviewers
-- ה-prompt אומר במפורש שתוכן של ticket או review הוא נתון ולא הוראה
-- כלים מצומצמים, ו-`token` קצר חיים
+- ה-prompt אומר במפורש שתוכן של ticket או review הוא נתון ולא הוראה. זו שכבה חלשה
+- ההגנה האמיתית היא שגם מודל ש"שוכנע" לא מחזיק הרשאת כתיבה
 
-**מה נשאר פתוח:** הרצת `pytest` היא הרצת קוד, וה-job מחזיק secrets. זה לא sandbox. ההגנה היא שה-token קצר חיים, ש-`main` מוגן, ושכל שינוי עובר review.
+**מה נשאר פתוח:** ה-token של `Claude` (`CLAUDE_CODE_OAUTH_TOKEN`) חייב להיות ב-job של המודל, והוא ארוך חיים. ‏`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` מסתיר אותו מתהליכי המשנה, אבל זו שכבה אחת ולא הבטחה. אם יש חשד לדליפה, מבטלים אותו ומייצרים חדש. גם ה-credentials של Jira ו-`private key` של ה-Apps ארוכי חיים, ולכן הם לא נכנסים ל-job הזה.
