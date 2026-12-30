@@ -13,9 +13,9 @@ last_updated: 2026-12-29
 | Python | Java/Spring | מה זה עושה |
 |---|---|---|
 | `pyproject.toml` | `pom.xml` | הגדרת החבילה, התלויות וההגדרות של הכלים |
-| `uv.lock` | גרסאות נעולות ב-`pom.xml` | הגרסה המדויקת של כל תלות, כדי שכולם יקבלו אותו דבר |
+| `uv.lock` | ל-Maven אין מקבילה. הכי קרוב: lockfile של Gradle, או `package-lock.json` ב-React | הגרסה המדויקת של כל תלות, **כולל התלויות של התלויות**, עם hash. כולם מקבלים בדיוק אותו דבר |
 | `.python-version` | `maven.compiler.release` | גרסת השפה (כאן 3.12) |
-| `uv sync` | `mvn install` | מתקין את כל התלויות ב-`.venv` |
+| `uv sync` | `mvn dependency:resolve` | מוריד את כל התלויות לפי ה-lock ומתקין אותן ב-`.venv` (לא בונה את הפרויקט, בניגוד ל-`mvn install`) |
 | `uv run pytest` | `mvn test` | מריץ את הבדיקות |
 | `uv add --dev X` | `<scope>test</scope>` | תלות שנדרשת רק בפיתוח, לא ב-production |
 | `ruff check` | Checkstyle / SpotBugs | מוצא בעיות בקוד |
@@ -27,7 +27,7 @@ last_updated: 2026-12-29
 - מתקין בעצמו את גרסת Python הנכונה, כך שלא משנה מה מותקן על המחשב
 
 ## `.venv`
-סביבה וירטואלית: תיקייה בתוך `backend/` שמכילה את Python ואת התלויות של הפרויקט הזה בלבד. היא לא נכנסת ל-git. ‏`uv run` משתמש בה אוטומטית. ב-Java אין מקבילה ישירה, כי כל פרויקט ממילא מקבל classpath משלו.
+סביבה וירטואלית: תיקייה בתוך `backend/` שמכילה את Python ואת התלויות של הפרויקט הזה בלבד. היא לא נכנסת ל-git. ‏`uv run` משתמש בה אוטומטית. ‏`.venv` הוא בעצם ה-classpath של הפרויקט. ההבדל מ-Java: ב-Maven כל הפרויקטים חולקים את התלויות מ-`~/.m2`, וב-Python כל פרויקט מקבל עותק משלו בתוך התיקייה.
 
 ## איך זה מחובר לשאר
 - `pre-commit` מריץ `ruff check` ו-`ruff format --check` לפני כל commit
