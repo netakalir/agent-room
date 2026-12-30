@@ -27,9 +27,14 @@ def pull(number: int, author: str = BUILDER, auto: bool = True, labels: tuple = 
 
 class Fake:
     def __init__(
-        self, pulls: list, errors: dict | None = None, reviews: list | None = None
+        self,
+        pulls: list,
+        errors: dict | None = None,
+        reviews: list | None = None,
+        incoming: tuple = (),
     ) -> None:
         self.reviews = reviews or []
+        self.incoming = incoming
         self.pulls = pulls
         self.errors = errors or {}
         self.calls: list[tuple[str, ...]] = []
@@ -37,6 +42,8 @@ class Fake:
     def __call__(self, *args: str) -> str:
         if args[-1].endswith("/reviews"):
             return json.dumps([self.reviews])
+        if "/compare/" in args[-1]:
+            return json.dumps({"files": [{"filename": name} for name in self.incoming]})
         if "--slurp" in args:
             return json.dumps([self.pulls])
         self.calls.append(args)
@@ -107,6 +114,62 @@ def test_only_the_latest_verdict_of_a_reviewer_counts(reviews: list) -> None:
     stale.update_all(gh, "o/r", ACTORS)
 
     assert gh.paths() == ["repos/o/r/pulls/1/update-branch"]
+
+
+def test_an_approval_does_not_withdraw_the_other_reviewers_rejection() -> None:
+    approval = review("APPROVED", author="agent-room-architect[bot]")
+    gh = Fake([pull(1)], reviews=[review("CHANGES_REQUESTED"), approval])
+
+    stale.update_all(gh, "o/r", ACTORS)
+
+    assert gh.calls == []
+
+
+@pytest.mark.parametrize(
+    ("states", "updated"),
+    [
+        (("CHANGES_REQUESTED",), False),
+        (("CHANGES_REQUESTED", "COMMENTED"), False),
+        (("CHANGES_REQUESTED", "APPROVED"), True),
+        (("DISMISSED",), True),
+    ],
+)
+def test_the_owners_rejection_holds_across_commits(states: tuple, updated: bool) -> None:
+    reviews = [review(state, "older", "o") for state in states]
+    gh = Fake([pull(1)], reviews=reviews)
+
+    stale.update_all(gh, "o/r", ACTORS)
+
+    assert bool(gh.calls) is updated
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "gh: refusing to allow an app to update a workflow (HTTP 403)",
+        "gh: Resource not accessible by integration (HTTP 403)",
+    ],
+)
+def test_incoming_workflow_changes_are_left_for_the_owner(message: str) -> None:
+    incoming = (".github/workflows/ci.yml",)
+    first = Fake([pull(1)], {1: message}, incoming=incoming)
+    again = Fake([pull(1, labels=("needs-manual-update",))], {1: message}, incoming=incoming)
+
+    assert stale.update_all(first, "o/r", ACTORS)
+    assert stale.update_all(again, "o/r", ACTORS)
+
+    assert first.paths()[1:] == ["repos/o/r/issues/1/comments", "repos/o/r/issues/1/labels"]
+    assert "labels[]=needs-manual-update" in first.calls[-1]
+    assert again.paths() == ["repos/o/r/pulls/1/update-branch"]
+
+
+def test_labels_are_removed_once_the_branch_is_already_current() -> None:
+    current = {1: "gh: There are no new commits on the base branch. (HTTP 422)"}
+    gh = Fake([pull(1, labels=("needs-manual-update",))], current)
+
+    stale.update_all(gh, "o/r", ACTORS)
+
+    assert gh.paths()[-1] == "repos/o/r/issues/1/labels/needs-manual-update"
 
 
 def test_a_comment_does_not_withdraw_a_rejection() -> None:
