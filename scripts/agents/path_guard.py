@@ -17,7 +17,18 @@ RED_PREFIXES = (
     "infra/",
 )
 RED_FILES = ("CODEOWNERS", "backend/pyproject.toml", "backend/uv.lock", "web/package.json")
-RED_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")
+RED_NAMES = (
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    "AGENTS.md",
+    ".mcp.json",
+    ".gitattributes",
+    ".npmrc",
+    "pnpm-workspace.yaml",
+    "pyproject.toml",
+    "ruff.toml",
+    ".ruff.toml",
+)
 LOCKFILE_NAMES = ("uv.lock", "pnpm-lock.yaml", "package-lock.json", "yarn.lock")
 
 
@@ -47,12 +58,21 @@ class Commit:
     author_email: str
     is_merge: bool
     paths: tuple[str, ...]
+    is_signed_by_tester: bool = False
+
+
+@dataclass(frozen=True)
+class DiffSize:
+    changed_lines: int
+    unreadable: tuple[str, ...] = ()
 
 
 def is_red(path: str) -> bool:
+    parts = PurePosixPath(path).parts
     name = PurePosixPath(path).name
     return (
-        path.startswith(RED_PREFIXES)
+        ".claude" in parts
+        or path.startswith(RED_PREFIXES)
         or path in RED_FILES
         or name in RED_NAMES
         or name in LOCKFILE_NAMES
@@ -75,11 +95,12 @@ def bot_author(commit: Commit) -> str | None:
     return None
 
 
-def path_violation(path: str, role_name: str | None) -> str | None:
+def path_violation(path: str, login: str) -> str | None:
     if is_red(path):
         return f"{path}: protected path, only the owner may change it"
+    role_name = role_of(login)
     if role_name is None:
-        return None
+        return f"{path}: {login} is not a known agent"
     role = ROLES[role_name]
     if path.startswith(role.denied) or not path.startswith(role.allowed):
         return f"{path}: outside the paths of the {role_name}"
@@ -87,24 +108,31 @@ def path_violation(path: str, role_name: str | None) -> str | None:
 
 
 def judging_login(commit: Commit, pr_author: str) -> str | None:
-    author = bot_author(commit)
     if not is_bot(pr_author):
-        return author
-    if author and role_of(author) == "tester":
-        return author
+        return bot_author(commit)
+    if commit.is_signed_by_tester:
+        return f"{AGENT_PREFIX}tester[bot]"
     return pr_author
 
 
 def commit_violations(commit: Commit, login: str) -> list[str]:
     if commit.is_merge:
         return [f"{commit.sha[:8]}: merge commits are not allowed, rebase instead"]
-    role_name = role_of(login)
-    found = (path_violation(path, role_name) for path in commit.paths)
+    found = (path_violation(path, login) for path in commit.paths)
     return [f"{commit.sha[:8]} {violation}" for violation in found if violation]
 
 
+def size_violations(size: DiffSize) -> list[str]:
+    found = [f"{path}: binary diffs cannot be size checked" for path in size.unreadable]
+    if size.changed_lines > MAX_CHANGED_LINES:
+        found.append(
+            f"diff has {size.changed_lines} changed lines, the limit is {MAX_CHANGED_LINES}"
+        )
+    return found
+
+
 def violations(
-    commits: Sequence[Commit], pr_author: str, changed_lines: int, forced_role: str | None = None
+    commits: Sequence[Commit], pr_author: str, size: DiffSize, forced_role: str | None = None
 ) -> list[str]:
     found: list[str] = []
     for commit in commits:
@@ -113,8 +141,8 @@ def violations(
         )
         if login:
             found.extend(commit_violations(commit, login))
-    if (forced_role or is_bot(pr_author)) and changed_lines > MAX_CHANGED_LINES:
-        found.append(f"diff has {changed_lines} changed lines, the limit is {MAX_CHANGED_LINES}")
+    if forced_role or is_bot(pr_author):
+        found.extend(size_violations(size))
     return found
 
 
@@ -125,7 +153,7 @@ def git(repo: Path, *args: str) -> str:
     return completed.stdout
 
 
-def read_commit(repo: Path, sha: str) -> Commit:
+def read_commit(repo: Path, sha: str, tester_shas: frozenset[str]) -> Commit:
     header = git(repo, "show", "--no-patch", "--format=%an%x00%ae%x00%P", sha)
     name, email, parents = header.rstrip("\n").split("\0")
     changed = git(
@@ -145,22 +173,30 @@ def read_commit(repo: Path, sha: str) -> Commit:
         author_email=email,
         is_merge=len(parents.split()) > 1,
         paths=tuple(path for path in changed.split("\0") if path),
+        is_signed_by_tester=sha in tester_shas,
     )
 
 
-def read_commits(repo: Path, base: str, head: str) -> list[Commit]:
+def read_commits(
+    repo: Path, base: str, head: str, tester_shas: frozenset[str] = frozenset()
+) -> list[Commit]:
     shas = git(repo, "rev-list", "--reverse", f"{base}..{head}").split()
-    return [read_commit(repo, sha) for sha in shas]
+    return [read_commit(repo, sha, tester_shas) for sha in shas]
 
 
-def count_changed_lines(repo: Path, base: str, head: str) -> int:
+def diff_size(repo: Path, base: str, head: str) -> DiffSize:
     output = git(repo, "diff", "--numstat", "--no-renames", "-z", f"{base}...{head}")
     total = 0
+    unreadable: list[str] = []
     for record in filter(None, output.split("\0")):
         added, deleted, path = record.split("\t", 2)
-        if added != "-" and PurePosixPath(path).name not in LOCKFILE_NAMES:
+        if PurePosixPath(path).name in LOCKFILE_NAMES:
+            continue
+        if added == "-":
+            unreadable.append(path)
+        else:
             total += int(added) + int(deleted)
-    return total
+    return DiffSize(total, tuple(unreadable))
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
@@ -169,6 +205,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--base", required=True)
     parser.add_argument("--head", required=True)
     parser.add_argument("--size-base")
+    parser.add_argument("--tester-shas", type=Path)
     who = parser.add_mutually_exclusive_group(required=True)
     who.add_argument("--author", default="")
     who.add_argument("--role", choices=sorted(ROLES))
@@ -177,10 +214,13 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 
 def main(argv: Sequence[str]) -> int:
     args = parse_args(argv)
+    tester_shas = (
+        frozenset(args.tester_shas.read_text().split()) if args.tester_shas else frozenset()
+    )
     found = violations(
-        read_commits(args.repo, args.base, args.head),
-        pr_author=args.author or "",
-        changed_lines=count_changed_lines(args.repo, args.size_base or args.base, args.head),
+        read_commits(args.repo, args.base, args.head, tester_shas),
+        pr_author=args.author,
+        size=diff_size(args.repo, args.size_base or args.base, args.head),
         forced_role=args.role,
     )
     for violation in found:

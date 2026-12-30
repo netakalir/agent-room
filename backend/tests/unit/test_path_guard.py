@@ -12,12 +12,13 @@ TESTER = "agent-room-tester[bot]"
 PLANNER = "agent-room-planner[bot]"
 
 
-def commit(*paths: str, author: str = "someone", is_merge: bool = False):
-    return guard.Commit("a" * 40, author, f"1+{author}@users.noreply.github.com", is_merge, paths)
+def commit(*paths: str, author: str = "someone", is_merge: bool = False, signed: bool = False):
+    email = f"1+{author}@users.noreply.github.com"
+    return guard.Commit("a" * 40, author, email, is_merge, paths, signed)
 
 
 def check(pr_author: str, *commits, changed_lines: int = 10) -> list[str]:
-    return guard.violations(commits, pr_author, changed_lines)
+    return guard.violations(commits, pr_author, guard.DiffSize(changed_lines))
 
 
 @pytest.mark.parametrize(
@@ -68,6 +69,12 @@ def test_agent_may_not_change_other_paths(author: str, path: str) -> None:
         "web/package.json",
         "web/pnpm-lock.yaml",
         "infra/compose.yaml",
+        "web/.claude/settings.json",
+        "web/.mcp.json",
+        "web/.npmrc",
+        "web/pnpm-workspace.yaml",
+        "web/.gitattributes",
+        "backend/src/ruff.toml",
     ],
 )
 def test_no_bot_may_change_protected_paths(path: str) -> None:
@@ -75,14 +82,22 @@ def test_no_bot_may_change_protected_paths(path: str) -> None:
         assert check(author, commit(path, author=author))
 
 
-def test_tester_commit_on_builder_pr_is_judged_as_tester() -> None:
-    tests = commit("backend/tests/unit/test_runs.py", author=TESTER)
+def test_signed_tester_commit_on_builder_pr_is_judged_as_tester() -> None:
+    tests = commit("backend/tests/unit/test_runs.py", author=TESTER, signed=True)
     assert check(BUILDER, tests) == []
 
 
-def test_changing_commit_author_does_not_escape_the_pr_author_rules() -> None:
-    disguised = commit("backend/tests/unit/test_runs.py", author="netakalir")
+@pytest.mark.parametrize("claimed_author", [TESTER, "netakalir"])
+def test_commit_author_alone_does_not_escape_the_pr_author_rules(claimed_author: str) -> None:
+    disguised = commit("backend/tests/unit/test_runs.py", author=claimed_author)
     assert check(BUILDER, disguised)
+
+
+@pytest.mark.parametrize(
+    "login", ["github-actions[bot]", "agent-room-typo[bot]", "builder[bot]", "claude[bot]"]
+)
+def test_unknown_bots_may_change_nothing(login: str) -> None:
+    assert check(login, commit("docs/wiki/log.md", author=login))
 
 
 def test_human_pr_passes_and_bot_commits_on_it_are_still_checked() -> None:
@@ -104,23 +119,53 @@ def run_git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(repo), *identity, *args], check=True, capture_output=True)
 
 
+def repo_with_branch(path: Path) -> Path:
+    run_git(path, "init", "--initial-branch=main")
+    (path / ".github").mkdir()
+    (path / ".github" / "ci.yml").write_text("name: ci\n")
+    run_git(path, "add", "-A")
+    run_git(path, "commit", "-m", "base")
+    run_git(path, "switch", "-c", "work")
+    (path / "docs").mkdir()
+    return path
+
+
+def commit_all(repo: Path) -> None:
+    run_git(repo, "add", "-A")
+    run_git(repo, "commit", "-m", "work")
+
+
 def test_moving_a_protected_file_is_caught_and_lockfiles_are_not_counted(tmp_path: Path) -> None:
-    run_git(tmp_path, "init", "--initial-branch=main")
-    (tmp_path / ".github").mkdir()
-    (tmp_path / ".github" / "ci.yml").write_text("name: ci\n")
-    run_git(tmp_path, "add", "-A")
-    run_git(tmp_path, "commit", "-m", "base")
-    run_git(tmp_path, "switch", "-c", "work")
-    (tmp_path / "docs").mkdir()
+    repo_with_branch(tmp_path)
     run_git(tmp_path, "mv", ".github/ci.yml", "docs/ci.yml")
     (tmp_path / "uv.lock").write_text("line\n" * 900)
-    run_git(tmp_path, "add", "-A")
-    run_git(tmp_path, "commit", "-m", "move")
+    commit_all(tmp_path)
 
     commits = guard.read_commits(tmp_path, "main", "work")
 
     assert ".github/ci.yml" in commits[0].paths
-    assert guard.count_changed_lines(tmp_path, "main", "work") == 2
+    assert guard.diff_size(tmp_path, "main", "work") == guard.DiffSize(2)
+
+
+def test_hiding_a_diff_with_gitattributes_is_caught(tmp_path: Path) -> None:
+    repo_with_branch(tmp_path)
+    (tmp_path / "docs" / ".gitattributes").write_text("* -diff\n")
+    (tmp_path / "docs" / "big.md").write_text("line\n" * 900)
+    commit_all(tmp_path)
+
+    assert "docs/big.md" in guard.diff_size(tmp_path, "main", "work").unreadable
+
+
+@pytest.mark.parametrize(("file", "status"), [("docs/a.md", 0), ("backend/a.py", 1)])
+def test_exit_code_reflects_the_verdict(tmp_path: Path, file: str, status: int) -> None:
+    repo_with_branch(tmp_path)
+    (tmp_path / file).parent.mkdir(exist_ok=True)
+    (tmp_path / file).write_text("x\n")
+    commit_all(tmp_path)
+    shared = ["--repo", str(tmp_path), "--base", "main", "--head", "work"]
+
+    assert guard.main([*shared, "--author", PLANNER]) == status
+    assert guard.main([*shared, "--role", "planner", "--size-base", "main"]) == status
 
 
 def test_codeowners_covers_every_protected_path() -> None:

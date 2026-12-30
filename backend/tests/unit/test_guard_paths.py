@@ -1,8 +1,10 @@
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
-from agent_scripts import load_script
+from agent_scripts import REPO_ROOT, load_script
 
 hook = load_script(".claude/hooks/guard_paths.py")
 guard = load_script("scripts/agents/path_guard.py")
@@ -47,6 +49,17 @@ def test_blocked_edit(tmp_path: Path, role: str, path: str) -> None:
 
 def test_malformed_input_is_blocked_for_agents(tmp_path: Path) -> None:
     assert hook.refusal("not json", {"AGENT_ROLE": "builder"})
+
+
+@pytest.mark.parametrize(("role", "status"), [("builder", 2), ("", 0)])
+def test_hook_process_blocks_with_exit_code_two(role: str, status: int) -> None:
+    payload = json.dumps({"cwd": str(REPO_ROOT), "tool_input": {"file_path": "CLAUDE.md"}})
+    command = [sys.executable, "-I", str(REPO_ROOT / ".claude/hooks/guard_paths.py")]
+    environment = {"AGENT_ROLE": role}
+    completed = subprocess.run(
+        command, input=payload, env=environment, capture_output=True, text=True
+    )
+    assert completed.returncode == status
 
 
 def test_hook_and_path_guard_share_the_same_policy() -> None:

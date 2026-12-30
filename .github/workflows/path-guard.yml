@@ -2,9 +2,11 @@ name: path-guard
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: path-guard-${{ github.ref }}
@@ -22,16 +24,26 @@ jobs:
           persist-credentials: false
       - name: Check changed paths and diff size
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          if ! git show "$BASE_SHA:scripts/agents/path_guard.py" > "$RUNNER_TEMP/path_guard.py"; then
+          if ! git show "origin/$DEFAULT_BRANCH:scripts/agents/path_guard.py" > "$RUNNER_TEMP/path_guard.py"; then
             if [[ "$AUTHOR" == *"[bot]" ]]; then
-              echo "::error::path-guard is missing on the base branch"
+              echo "::error::path-guard is missing on the default branch"
               exit 1
             fi
-            echo "path-guard is not on the base branch yet, human pull request passes"
+            echo "path-guard is not on the default branch yet, human pull request passes"
             exit 0
           fi
-          python3 -I "$RUNNER_TEMP/path_guard.py" --author "$AUTHOR" --base "$BASE_SHA" --head "$HEAD_SHA"
+          gh api --paginate "repos/$REPOSITORY/pulls/$PR/commits" --jq '.[]
+            | select(.commit.verification.verified
+              and .author.login == "agent-room-tester[bot]"
+              and .committer.login == "web-flow")
+            | .sha' > "$RUNNER_TEMP/tester-shas"
+          python3 -I "$RUNNER_TEMP/path_guard.py" --author "$AUTHOR" --base "$BASE_SHA" --head "$HEAD_SHA" \
+            --tester-shas "$RUNNER_TEMP/tester-shas"

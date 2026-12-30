@@ -3,6 +3,14 @@
 CLAUDE.md @netakalir
 CLAUDE.local.md @netakalir
 AGENTS.md @netakalir
+.claude/ @netakalir
+.mcp.json @netakalir
+.gitattributes @netakalir
+.npmrc @netakalir
+pnpm-workspace.yaml @netakalir
+pyproject.toml @netakalir
+ruff.toml @netakalir
+.ruff.toml @netakalir
 /CODEOWNERS @netakalir
 /scripts/agents/ @netakalir
 /backend/src/agent_room/db/models/ @netakalir

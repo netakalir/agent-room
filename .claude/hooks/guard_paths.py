@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import os
 import sys
@@ -16,7 +18,18 @@ RED_PREFIXES = (
     "infra/",
 )
 RED_FILES = ("CODEOWNERS", "backend/pyproject.toml", "backend/uv.lock", "web/package.json")
-RED_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")
+RED_NAMES = (
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    "AGENTS.md",
+    ".mcp.json",
+    ".gitattributes",
+    ".npmrc",
+    "pnpm-workspace.yaml",
+    "pyproject.toml",
+    "ruff.toml",
+    ".ruff.toml",
+)
 LOCKFILE_NAMES = ("uv.lock", "pnpm-lock.yaml", "package-lock.json", "yarn.lock")
 
 
@@ -37,9 +50,11 @@ ROLES = {
 
 
 def is_red(path: str) -> bool:
+    parts = PurePosixPath(path).parts
     name = PurePosixPath(path).name
     return (
-        path.startswith(RED_PREFIXES)
+        ".claude" in parts
+        or path.startswith(RED_PREFIXES)
         or path in RED_FILES
         or name in RED_NAMES
         or name in LOCKFILE_NAMES
