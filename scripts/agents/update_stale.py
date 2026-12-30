@@ -17,7 +17,7 @@ CURRENT_ERRORS = ("no new commits on the base branch", "expected head sha")
 CONFLICT_COMMENT = (
     "`main` could not be merged into this branch because of a merge conflict. "
     "`path-guard` accepts only an unmodified merge of `main` on an agent pull request, "
-    "so either close it and requeue the ticket, or resolve it as the owner."
+    "so either close it and requeue the ticket, or resolve it as the owner and bypass the check."
 )
 
 Record = dict[str, Any]
@@ -38,20 +38,33 @@ def open_pulls(gh: pipeline.Run, repository: str) -> list[Record]:
     return [pull for page in pages for pull in page]
 
 
-def is_labelled(pull: Record) -> bool:
-    return any(label["name"] == CONFLICT_LABEL for label in pull["labels"])
+def is_labelled(pull: Record, name: str = CONFLICT_LABEL) -> bool:
+    return any(label["name"] == name for label in pull["labels"])
+
+
+def is_rejected(gh: pipeline.Run, repository: str, pull: Record) -> bool:
+    path = f"repos/{repository}/pulls/{pull['number']}/reviews"
+    pages = json.loads(gh("api", "--paginate", "--slurp", path))
+    return any(
+        review["state"] == "CHANGES_REQUESTED" and review["commit_id"] == pull["head"]["sha"]
+        for page in pages
+        for review in page
+    )
 
 
 def report_conflict(gh: pipeline.Run, repository: str, pull: Record) -> None:
     if is_labelled(pull):
         return
     issue = f"repos/{repository}/issues/{pull['number']}"
-    gh("api", f"{issue}/labels", "-f", f"labels[]={CONFLICT_LABEL}")
     gh("api", f"{issue}/comments", "-f", f"body={CONFLICT_COMMENT}")
+    gh("api", f"{issue}/labels", "-f", f"labels[]={CONFLICT_LABEL}")
 
 
 def update(gh: pipeline.Run, repository: str, pull: Record) -> None:
     number = pull["number"]
+    if is_labelled(pull, pipeline.NEEDS_HUMAN) or is_rejected(gh, repository, pull):
+        print(f"update-stale-prs: #{number} is waiting for a fix or a human")
+        return
     path = f"repos/{repository}/pulls/{number}/update-branch"
     try:
         gh("api", "-X", "PUT", path, "-f", f"expected_head_sha={pull['head']['sha']}")
