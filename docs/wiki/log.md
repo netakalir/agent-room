@@ -32,3 +32,7 @@ last_updated: 2026-12-28
 - **decision** — נוסף [[0007-agent-team]]: צוות של שישה סוכנים (`planner`, `builder`, `designer`, `tester`, `bug-hunter`, `architect`), ‏merge אוטומטי דרך gates, reviewers על Gemini, ה-wiki עובר ל-repo. ל-[[0005-mobile-flutter]] נוספה הערה שההחלטה לא הוכרעה
 - **repo** — AR-44: ה-wiki עבר ל-`docs/wiki/` ב-repo (PR 3). ב-vault נשארו רק `raw/` ו-symlink
 - **env** — AR-12: ‏`backend/pyproject.toml` עם `uv`, ‏Python 3.12, ‏`ruff` ו-`pytest`. ‏`ruff` נוסף ל-`pre-commit`. נוסף [[python-tooling-uv]]
+
+## 2026-12-30
+- **repo** — AR-12 מוזג (PR 4). ענפים ב-GitHub לא נמחקים יותר אחרי merge. נפתחו AR-45 (‏`release-please`) ו-AR-46 (בדיקת imports בין `api` ל-`worker`)
+- **ci** — AR-15: ‏`ci.yml` עם `lint`, ‏`test` ו-`secrets`, ‏actions נעולים לפי SHA. נוסף [[ci-github-actions]]
