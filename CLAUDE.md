@@ -118,8 +118,9 @@ bugfix/AR-27-schedule-timezone
   ## DoD          ← the ticket's checklist, ticked
   ## What we learned   ← 1–2 sentences, Hebrew is fine
   ```
-- **Merge method:** `Rebase and merge` — linear history, no merge commits.
+- **Merge method:** merge commit only. Rebase and squash merging are disabled, and linear history is not required.
 - Before opening a PR: `git fetch && git rebase origin/main`.
+- `main` accepts only a branch that is up to date with it. Update the branch of an open PR with `git merge origin/main`, not with a rebase.
 
 ### History
 - **Never** `git push --force` to `main`. On work branches, only `--force-with-lease`, only after a rebase.
@@ -190,7 +191,7 @@ Refs: AR-26
 
 ### Technical guards
 - `pre-commit` with `gitleaks` blocks secrets before every commit (set up in AR-10); `ruff` joins it in AR-12
-- Branch protection on `main`: merge only through a PR, linear history, no force push. No required approvals, because GitHub does not let authors approve their own PR
+- Branch protection on `main`: merge only through a PR with a merge commit, the branch must be up to date with `main`, no force push. No required approvals, because GitHub does not let authors approve their own PR
 - `gitleaks` in CI as well (AR-15)
 
 ---
