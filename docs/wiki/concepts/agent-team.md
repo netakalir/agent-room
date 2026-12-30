@@ -27,7 +27,7 @@ last_updated: 2026-12-30
 - **אירועים** — `pull_request` (נפתח, עודכן, נסגר) ו-`pull_request_review`. כך `tester` מתעורר על PR, ‏`builder` מתקן אחרי `changes_requested`, ו-`planner` סוגר ticket אחרי merge.
 - **`schedule`** — ‏`cron`. עוד לא מוגדר: מפעילים אותו רק אחרי שהריצות הידניות עובדות.
 
-`concurrency group` מבטיח שרק `builder` אחד רץ בכל רגע. זה לא בדיוק `synchronized`: ‏GitHub שומר רק ריצה ממתינה אחת, וריצה ממתינה ישנה מבוטלת.
+`concurrency group` מבטיח שרק `builder` אחד רץ בכל רגע. זה לא בדיוק `synchronized`: כברירת מחדל GitHub שומר רק ריצה ממתינה אחת ומבטל את הישנה. לכן ל-`builder` ול-`designer` מוגדר `queue: max`, כדי שסבב תיקון ממתין לא יימחק.
 
 ## שלושה jobs: בידוד במקום אמון
 המודל מריץ טסטים, כלומר מריץ קוד שהוא עצמו כתב. כל מה שנמצא על אותו `runner` חשוף לקוד הזה. בגרסה הראשונה הסוכן רץ באותו job עם ה-token לכתיבה ועם ה-credentials של Jira, וה-CR מצא שהוא יכול לשכתב את הסקריפטים שרצים אחריו. לכן הפיצול:
@@ -40,7 +40,7 @@ last_updated: 2026-12-30
 
 מפתח ההצפנה הוא ה-token של `Claude` עצמו: תוכן מ-Jira עובר בין ה-jobs מוצפן, כי ה-repo ציבורי וערכים ש-job מקבל כ-`env` מודפסים ב-log. לכן ה-token הארוך נמצא גם ב-`prepare`, וב-`planner` גם ב-`apply`.
 
-בתוך ה-job של המודל מותקן `bubblewrap`, כלי בידוד של Linux. בלעדיו הסתרת ה-token מתהליכי המשנה לא חוסמת קריאה דרך `/proc`.
+ב-`builder`, ‏`designer` ו-`tester` מותקן ב-job של המודל `bubblewrap`, כלי בידוד של Linux (ל-`planner` אין shell ולכן הוא לא צריך). בלעדיו הסתרת ה-token מתהליכי המשנה לא חוסמת קריאה דרך `/proc`.
 
 בין ה-jobs עוברים רק נתונים: `git bundle` (קובץ עם commits) או רשימת פעולות. ‏`publish` לא מריץ שום דבר מהם, אלא בודק אותם ורק אז עושה `push`. ב-Spring זה דומה להפרדה בין קלט לא אמין לשכבת השירות: ה-controller לא סומך על ה-client, ומאמת לפני שהוא כותב ל-DB.
 
@@ -71,7 +71,7 @@ last_updated: 2026-12-30
 
 ## path-guard ו-CODEOWNERS
 - **`path-guard`** — ‏check שבודק לפי מחבר ה-PR אילו קבצים מותר לו לשנות, ושה-diff לא עולה על 400 שורות.
-- **`CODEOWNERS`** — שינוי בנתיב אדום ידרוש אישור שלך, אחרי שתפעיל `Require review from Code Owners`.
+- **`CODEOWNERS`** — שינוי בנתיב אדום ידרוש אישור שלך, אחרי שתפעיל `Require review from Code Owners`. שים לב: GitHub לא נותן לאשר PR של עצמך, ולכן צריך להגדיר לך `bypass`, אחרת ה-PRs שלך עצמך בנתיבים אדומים ייחסמו.
 - **`PreToolUse` hook** — חוסם `Edit` ו-`Write` עוד בזמן הריצה. זו נוחות ולא חומה: דרך `Bash` אפשר לעקוף אותו, ולכן ה-check ב-CI הוא הקובע.
 
 ### מה למדנו מה-CR
