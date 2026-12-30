@@ -180,7 +180,7 @@ def enable_auto_merge(gh: Run, repository: str, url: str) -> None:
         if missing:
             print(f"::warning::auto-merge not enabled, not required on main: {', '.join(missing)}")
             return
-        gh("pr", "merge", url, "--auto", "--rebase")
+        gh("pr", "merge", url, "--auto", "--merge")
     except subprocess.CalledProcessError as error:
         print(f"::warning::auto-merge not enabled: {error.stderr}")
 
