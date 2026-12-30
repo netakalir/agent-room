@@ -168,10 +168,10 @@ def main(argv: Sequence[str], environment: Mapping[str, str]) -> int:
             Path(environment["RUNNER_TEMP"]),
         )
     except pipeline.PipelineError as error:
-        print(f"::error::tester: {error}")
+        print(f"::error::tester: {' '.join(str(error).split())}")
         return 1
     except subprocess.CalledProcessError as error:
-        print(f"::error::tester: {error.stderr}")
+        print(f"::error::tester: {' '.join(str(error.stderr).split())}")
         return 1
     return 0
 
