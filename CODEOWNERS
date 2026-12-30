@@ -3,6 +3,9 @@
 CLAUDE.md @netakalir
 CLAUDE.local.md @netakalir
 AGENTS.md @netakalir
+GEMINI.md @netakalir
+package.json @netakalir
+.gemini/ @netakalir
 .claude/ @netakalir
 .mcp.json @netakalir
 .gitattributes @netakalir
@@ -18,6 +21,10 @@ ruff.toml @netakalir
 /backend/pyproject.toml @netakalir
 /backend/uv.lock @netakalir
 /web/package.json @netakalir
+/backend/tests/unit/agent_scripts.py @netakalir
+/backend/tests/unit/test_agent_guard.py @netakalir
+/backend/tests/unit/test_path_guard.py @netakalir
+/backend/tests/unit/test_guard_paths.py @netakalir
 uv.lock @netakalir
 pnpm-lock.yaml @netakalir
 package-lock.json @netakalir

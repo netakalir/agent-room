@@ -63,8 +63,24 @@ def test_hook_process_blocks_with_exit_code_two(role: str, status: int) -> None:
 
 
 def test_hook_and_path_guard_share_the_same_policy() -> None:
-    for name in ("RED_PREFIXES", "RED_FILES", "RED_NAMES", "LOCKFILE_NAMES"):
+    for name in ("RED_PREFIXES", "RED_SEGMENTS", "RED_FILES", "RED_NAMES", "LOCKFILE_NAMES"):
         assert getattr(hook, name) == getattr(guard, name)
     assert {name: (role.allowed, role.denied) for name, role in hook.ROLES.items()} == {
         name: (role.allowed, role.denied) for name, role in guard.ROLES.items()
     }
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docs/GEMINI.md",
+        "backend/src/.gemini/settings.json",
+        "web/src/.claude/settings.json",
+        "web/src/package.json",
+        "backend/tests/unit/test_path_guard.py",
+        "backend/src/agent_room/api/main.py",
+        "docs/wiki/log.md",
+    ],
+)
+def test_hook_and_path_guard_agree_on_protected_paths(path: str) -> None:
+    assert hook.is_red(path) == guard.is_red(path)

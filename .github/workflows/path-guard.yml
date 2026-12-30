@@ -50,5 +50,9 @@ jobs:
               and .author.login == "agent-room-tester[bot]"
               and .committer.login == "web-flow")
             | .sha' > "$RUNNER_TEMP/tester-shas"
-          python3 -I "$RUNNER_TEMP/path_guard.py" --author "$AUTHOR" --base "$BASE_SHA" --head "$HEAD_SHA" \
+          BASE="$BASE_SHA"
+          if [[ "$AUTHOR" == *"[bot]" ]]; then
+            BASE="refs/remotes/origin/$DEFAULT_BRANCH"
+          fi
+          python3 -I "$RUNNER_TEMP/path_guard.py" --author "$AUTHOR" --base "$BASE" --head "$HEAD_SHA" \
             --tester-shas "$RUNNER_TEMP/tester-shas"

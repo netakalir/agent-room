@@ -17,11 +17,22 @@ RED_PREFIXES = (
     "backend/src/agent_room/db/migrations/",
     "infra/",
 )
-RED_FILES = ("CODEOWNERS", "backend/pyproject.toml", "backend/uv.lock", "web/package.json")
+RED_SEGMENTS = (".claude", ".gemini")
+RED_FILES = (
+    "CODEOWNERS",
+    "backend/pyproject.toml",
+    "backend/uv.lock",
+    "backend/tests/unit/agent_scripts.py",
+    "backend/tests/unit/test_agent_guard.py",
+    "backend/tests/unit/test_path_guard.py",
+    "backend/tests/unit/test_guard_paths.py",
+)
 RED_NAMES = (
     "CLAUDE.md",
     "CLAUDE.local.md",
     "AGENTS.md",
+    "GEMINI.md",
+    "package.json",
     ".mcp.json",
     ".gitattributes",
     ".npmrc",
@@ -53,7 +64,7 @@ def is_red(path: str) -> bool:
     parts = PurePosixPath(path).parts
     name = PurePosixPath(path).name
     return (
-        ".claude" in parts
+        any(segment in parts for segment in RED_SEGMENTS)
         or path.startswith(RED_PREFIXES)
         or path in RED_FILES
         or name in RED_NAMES

@@ -77,6 +77,9 @@ def test_agent_may_not_change_other_paths(author: str, path: str) -> None:
         "web/pnpm-workspace.yaml",
         "web/.gitattributes",
         "backend/src/ruff.toml",
+        "docs/GEMINI.md",
+        "docs/.gemini/settings.json",
+        "backend/tests/unit/test_path_guard.py",
     ],
 )
 def test_no_bot_may_change_protected_paths(path: str) -> None:
@@ -191,4 +194,5 @@ def test_codeowners_covers_every_protected_path() -> None:
     lines = (REPO_ROOT / "CODEOWNERS").read_text().splitlines()
     owned = {line.split()[0].lstrip("/") for line in lines if line.endswith(" @netakalir")}
     protected = (*guard.RED_PREFIXES, *guard.RED_FILES, *guard.RED_NAMES, *guard.LOCKFILE_NAMES)
+    protected += tuple(f"{segment}/" for segment in guard.RED_SEGMENTS)
     assert set(protected) <= owned
