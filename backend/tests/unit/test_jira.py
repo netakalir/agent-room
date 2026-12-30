@@ -118,3 +118,35 @@ def test_markdown_survives_a_round_trip_with_checkboxes() -> None:
         "taskList",
     ]
     assert jira_script.to_text(document).strip() == markdown.replace("\n\n", "\n").strip()
+
+
+def test_a_failed_start_releases_the_ticket() -> None:
+    fake = FakeJira(issue("AR-3", "agent-ready"))
+
+    def send(method, url, headers, body) -> bytes:
+        if url.endswith("/transitions") and method == "GET":
+            fake.requests.append((method, url, None))
+            return b'{"transitions": []}'
+        return fake.send(method, url, headers, body)
+
+    jira = jira_script.Jira("https://example.atlassian.net", "a@b.c", "t", "AR", send)
+    with pytest.raises(jira_script.JiraError):
+        jira.claim(ui=False)
+
+    assert fake.writes()[-1] == ("PUT", "/rest/api/3/issue/AR-3/assignee", {"accountId": None})
+
+
+def test_main_prints_the_claimed_key_and_reports_missing_settings(capsys, monkeypatch) -> None:
+    fake = FakeJira(issue("AR-3", "agent-ready"))
+    real = jira_script.Jira
+    monkeypatch.setattr(jira_script, "Jira", lambda *args: real(*args, fake.send))
+    environment = {
+        "JIRA_BASE_URL": "https://example.atlassian.net",
+        "JIRA_EMAIL": "a@b.c",
+        "JIRA_API_TOKEN": "t",
+        "JIRA_PROJECT": "AR",
+    }
+
+    assert jira_script.main(["claim"], environment) == 0
+    assert capsys.readouterr().out == "AR-3\n"
+    assert jira_script.main(["claim"], {}) == 1

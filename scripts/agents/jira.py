@@ -217,6 +217,14 @@ class Jira:
         changes = [{"add": label} for label in add] + [{"remove": label} for label in remove]
         self.call("PUT", self.issue_path(key), {"update": {"labels": changes}})
 
+    def start(self, key: str) -> None:
+        self.assign_to_me(key)
+        try:
+            self.transition(key, "In Progress")
+        except JiraError:
+            self.call("PUT", self.issue_path(key, "/assignee"), {"accountId": None})
+            raise
+
     def claim(self, ui: bool, key: str | None = None) -> str | None:
         conditions = [
             f'project = "{self.project}"',
@@ -231,8 +239,7 @@ class Jira:
         for issue in self.search(f"{' AND '.join(conditions)} ORDER BY rank"):
             labels = issue["fields"].get("labels", [])
             if NEEDS_HUMAN not in labels and (UI_LABEL in labels) == ui:
-                self.assign_to_me(issue["key"])
-                self.transition(issue["key"], "In Progress")
+                self.start(issue["key"])
                 return issue["key"]
         return None
 
