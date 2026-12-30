@@ -286,9 +286,6 @@ def test_signed_tester_shas_are_read_from_a_file(tmp_path: Path) -> None:
     assert guard.main([*shared, "--tester-shas", str(shas)]) == 0
 
 
-def test_codeowners_covers_every_protected_path() -> None:
-    lines = (REPO_ROOT / "CODEOWNERS").read_text().splitlines()
-    owned = {line.split()[0].lstrip("/") for line in lines if line.endswith(" @netakalir")}
-    protected = (*guard.RED_PREFIXES, *guard.RED_FILES, *guard.RED_NAMES, *guard.LOCKFILE_NAMES)
-    protected += tuple(f"{segment}/" for segment in guard.RED_SEGMENTS)
-    assert set(protected) <= owned
+def test_the_owner_owns_every_path_through_the_only_codeowners_file() -> None:
+    assert (REPO_ROOT / ".github" / "CODEOWNERS").read_text() == "* @netakalir\n"
+    assert not (REPO_ROOT / "CODEOWNERS").exists()
