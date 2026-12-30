@@ -105,6 +105,7 @@ def test_publish_refuses_and_pushes_nothing(repos, tmp_path: Path, path: str, ti
 
 
 def test_fix_round_pushes_to_the_existing_branch_without_a_new_pr(repos, tmp_path: Path) -> None:
+    git(repos[1], "push", "origin", f"HEAD:{BRANCH}")
     base, packed = agent_result(repos[1], "backend/src/a.py")
     gh = Fake()
 
@@ -166,3 +167,19 @@ def test_handoff_tries_every_step_even_when_one_fails() -> None:
 
     assert ("label", "AR-7", "--add", "needs-human") in jira.calls
     assert len(gh.calls) == 2
+
+
+def test_fix_round_rebases_over_commits_pushed_meanwhile(repos, tmp_path: Path) -> None:
+    origin, agent, _ = repos
+    base = git(agent, "rev-parse", "HEAD")
+    git(agent, "push", "origin", f"HEAD:{BRANCH}")
+    _, packed = agent_result(agent, "backend/src/a.py")
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-b", BRANCH, str(origin), str(other))
+    commit(other, "backend/tests/test_a.py")
+    git(other, "push", "origin", BRANCH)
+
+    publish(repos, tmp_path, base, packed, Fake(), Fake(), pr_branch=BRANCH)
+
+    files = git(origin, "ls-tree", "-r", "--name-only", BRANCH).split()
+    assert {"backend/src/a.py", "backend/tests/test_a.py"} <= set(files)

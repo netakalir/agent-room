@@ -221,7 +221,7 @@ class Jira:
         self.assign_to_me(key)
         try:
             self.transition(key, "In Progress")
-        except JiraError:
+        except (JiraError, OSError):
             self.call("PUT", self.issue_path(key, "/assignee"), {"accountId": None})
             raise
 

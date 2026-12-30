@@ -12,7 +12,7 @@ from typing import Any
 
 BRANCH = re.compile(r"^(?:feat|bugfix|chore)/(AR-\d+)-[a-z0-9-]+$")
 REQUIRED_CHECKS = ("lint", "test", "secrets", "path-guard", "bug-hunter", "architect", "tester")
-MAX_PACKED_CHARS = 900_000
+MAX_PACKED_CHARS = 120_000
 MAX_TEXT_CHARS = 20_000
 NEEDS_HUMAN = "needs-human"
 
@@ -78,7 +78,7 @@ def pack(git: Run, workdir: Path, base: str) -> str:
         "blocked": read_text(outbox / "blocked.md"),
         "bundle": base64.b64encode(bundle).decode(),
     }
-    packed = base64.b64encode(json.dumps(result).encode()).decode()
+    packed = base64.b64encode(json.dumps(result, ensure_ascii=False).encode()).decode()
     if len(packed) > MAX_PACKED_CHARS:
         raise PipelineError("the changes are too large to hand over")
     return packed
@@ -128,11 +128,21 @@ def load_commits(git: Run, result: Result, target: Target, scratch: Path) -> str
     try:
         git("merge-base", "--is-ancestor", target.base, head)
         git("checkout", "--detach", head)
-        if not target.pr_branch:
-            git("rebase", main_sha)
     except subprocess.CalledProcessError as error:
-        raise PipelineError(f"the commits do not apply on top of {target.base}") from error
+        raise PipelineError(f"the commits are not built on {target.base}") from error
     return main_sha
+
+
+def rebase_onto_latest(git: Run, target: Target, main_sha: str) -> str:
+    latest = main_sha
+    if target.pr_branch:
+        remote_git(git, "fetch", target.remote, target.pr_branch)
+        latest = git("rev-parse", "FETCH_HEAD")
+    try:
+        git("rebase", "--onto", latest, target.base)
+    except subprocess.CalledProcessError as error:
+        raise PipelineError(f"the commits do not apply on top of {latest}") from error
+    return latest
 
 
 def guard(target: Target, workdir: Path, base: str, main_sha: str) -> None:
@@ -179,7 +189,8 @@ def publish(tools: Tools, target: Target, packed: str, workdir: Path, scratch: P
     result = unpack(packed)
     check_result(result, target)
     main_sha = load_commits(tools.git, result, target, scratch)
-    guard(target, workdir, target.base if target.pr_branch else main_sha, main_sha)
+    latest = rebase_onto_latest(tools.git, target, main_sha)
+    guard(target, workdir, latest, main_sha)
     remote_git(tools.git, "push", target.remote, f"HEAD:refs/heads/{result.branch}")
     if target.pr_branch:
         tools.jira("comment", target.key, f"Pushed a fix for the review of {result.branch}.")
@@ -273,7 +284,7 @@ def main(argv: Sequence[str], environment: Mapping[str, str]) -> int:
             scratch = Path(environment["RUNNER_TEMP"])
             publish(tools, target, environment.get("RESULT", ""), workdir, scratch)
     except PipelineError as error:
-        print(f"::error::pipeline: {error}")
+        print(f"::error::pipeline: {' '.join(str(error).split())}")
         if output := environment.get("GITHUB_OUTPUT"):
             with open(output, "a") as stream:
                 stream.write(f"reason={' '.join(str(error).split())[:1000]}\n")

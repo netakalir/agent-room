@@ -150,3 +150,74 @@ def test_main_prints_the_claimed_key_and_reports_missing_settings(capsys, monkey
     assert jira_script.main(["claim"], environment) == 0
     assert capsys.readouterr().out == "AR-3\n"
     assert jira_script.main(["claim"], {}) == 1
+
+
+def recording(responses: dict[str, bytes]):
+    requests: list[tuple[str, str, dict | None]] = []
+
+    def send(method, url, headers, body) -> bytes:
+        path = urlparse(url).path
+        requests.append((method, path, json.loads(body) if body else None))
+        return responses.get(f"{method} {path}", b"")
+
+    jira = jira_script.Jira("https://example.atlassian.net", "a@b.c", "t", "AR", send)
+    return jira, requests
+
+
+def run_command(jira, *argv: str) -> str:
+    return jira_script.run(jira, jira_script.build_parser().parse_args(argv))
+
+
+def test_create_and_update_send_adf_documents(tmp_path) -> None:
+    description = tmp_path / "d.md"
+    description.write_text("- [ ] done\n")
+    jira, requests = recording(
+        {
+            "POST /rest/api/3/issue": b'{"key": "AR-5"}',
+            "GET /rest/api/3/issue/AR-5": json.dumps(issue("AR-5")).encode(),
+        }
+    )
+    options = ["--summary", "s", "--description-file", str(description)]
+
+    assert run_command(jira, "create", "--type", "Task", *options, "--parent", "AR-1") == "AR-5"
+    run_command(jira, "update", "AR-5", *options)
+
+    created, updated = (request[2]["fields"] for request in requests if request[0] != "GET")
+    assert created["parent"] == {"key": "AR-1"}
+    assert updated["description"]["content"][0]["type"] == "taskList"
+
+
+def test_sprint_commands_call_the_agile_api() -> None:
+    jira, requests = recording(
+        {
+            "GET /rest/agile/1.0/board": b'{"values": [{"id": 7}]}',
+            "GET /rest/agile/1.0/board/7/sprint": json.dumps(
+                {"values": [{"id": 1, "state": "active", "name": "S1"}]}
+            ).encode(),
+            "POST /rest/agile/1.0/sprint": b'{"id": 2}',
+            "GET /rest/api/3/issue/AR-1": json.dumps(issue("AR-1")).encode(),
+        }
+    )
+
+    assert run_command(jira, "sprint", "list") == "1\tactive\tS1"
+    assert run_command(jira, "sprint", "create", "S2") == "2"
+    run_command(jira, "sprint", "start", "2", "--start-date", "a", "--end-date", "b")
+    run_command(jira, "sprint", "close", "1")
+    run_command(jira, "sprint", "add", "2", "AR-1")
+
+    writes = [request for request in requests if request[0] == "POST"]
+    assert [body.get("state") for _, _, body in writes[1:3]] == ["active", "closed"]
+    assert writes[-1] == ("POST", "/rest/agile/1.0/sprint/2/issue", {"issues": ["AR-1"]})
+
+
+def test_rendered_issue_includes_description_and_comments() -> None:
+    ticket = issue("AR-1", "ui")
+    ticket["fields"]["description"] = jira_script.to_adf("do this")
+    comment = {"author": {"displayName": "N"}, "body": jira_script.to_adf("note")}
+    ticket["fields"]["comment"] = {"comments": [comment]}
+
+    text = jira_script.render_issue(ticket)
+
+    assert "Labels: ui" in text
+    assert "do this" in text
+    assert "## Comment by N\nnote" in text
