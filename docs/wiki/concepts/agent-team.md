@@ -64,7 +64,7 @@ last_updated: 2026-12-30
 ## PR שנשאר מאחור
 `main` דורש ענף מעודכן לפני merge, ולכן אחרי כל merge ה-PRs האחרים נתקעים. ‏`update-stale-prs` ממזג את `main` לתוך כל PR של סוכן שמופעל בו `auto-merge`, עם token של ה-App, כדי שה-checks ירוצו שוב. ‏`path-guard` מקבל merge commit רק אם הוא זהה ל-merge אוטומטי מ-`main`, כדי שאי אפשר להבריח בתוכו שינוי. כל עדכון כזה מריץ מחדש את כל ה-checks, ולכן צורך מכסה.
 
-לא כל PR מתעדכן: מדלגים על `needs-human` ועל PR שאחד ה-reviewers דחה ב-commit האחרון שלו, כדי שעדכונים לא ישרפו את סבבי התיקון. בקונפליקט ה-PR מקבל תווית `merge-conflict` ותגובה אחת, ואתה סוגר ומחזיר את ה-ticket לתור, או פותר ועוקף את ה-check. תיקון שנדחף אחרי ש-`main` זז נשאר מאחור עד ה-push הבא או הרצה ידנית.
+לא כל PR מתעדכן: מדלגים על `needs-human`, על PR שאחד ה-reviewers דחה ב-commit האחרון שלו (כדי שעדכונים לא ישרפו את סבבי התיקון), ועל PR שיש עליו `request changes` שלך, עד שתאשר או תבטל אותו. בקונפליקט ה-PR מקבל תווית `merge-conflict` ותגובה אחת, ואתה סוגר ומחזיר את ה-ticket לתור, או פותר ועוקף את ה-check. תיקון שנדחף אחרי ש-`main` זז נשאר מאחור עד ה-push הבא ל-`main` או הרצה ידנית. אם `main` שינה קבצי workflow, ל-App אין הרשאה לעדכן (בכוונה), ולכן ה-PR מקבל `needs-manual-update` ואתה לוחץ `Update branch`.
 
 ## Kill switch ו-allowlist
 הצעד הראשון בכל job שמחזיק סודות או מריץ מודל הוא `agent-guard`:
@@ -72,11 +72,13 @@ last_updated: 2026-12-30
 - ‏`github.actor` חייב להופיע ב-`AGENT_ACTORS`
 - PR מ-fork נדחה
 
+יוצא דופן אחד: `update-stale-prs` מחזיק את המפתח של `planner` ובודק רק את `AGENTS_ENABLED`, כי הוא לא מריץ מודל ומופעל ב-push ל-`main`.
+
 הוא נטען מ-`main` (`netakalir/agent-room/...@main`), כך ש-PR לא יכול להחליף את תוכנו. להסיר את הצעד מה-workflow עצמו סוכן לא יכול, כל עוד לאף App אין הרשאת `Workflows`.
 
 ## path-guard ו-CODEOWNERS
 - **`path-guard`** — ‏check שבודק לפי מחבר ה-PR אילו קבצים מותר לו לשנות, ושה-diff לא עולה על 400 שורות.
-- **`CODEOWNERS`** — שינוי בנתיב אדום ידרוש אישור שלך, אחרי שתפעיל `Require review from Code Owners`. שים לב: GitHub לא נותן לאשר PR של עצמך, ולכן צריך להגדיר לך `bypass`, אחרת ה-PRs שלך עצמך בנתיבים אדומים ייחסמו.
+- **`CODEOWNERS`** — הקובץ `.github/CODEOWNERS` קובע שאתה הבעלים של כל קובץ (`* @netakalir`). כשמפעילים `Require review from Code Owners`, כל PR של סוכן מחכה לאישור שלך. שים לב: GitHub לא נותן לאשר PR של עצמך, ולכן צריך להגדיר לך `bypass`.
 - **`PreToolUse` hook** — חוסם `Edit` ו-`Write` עוד בזמן הריצה. זו נוחות ולא חומה: דרך `Bash` אפשר לעקוף אותו, ולכן ה-check ב-CI הוא הקובע.
 
 ### מה למדנו מה-CR
