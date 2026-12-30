@@ -13,7 +13,7 @@ if [[ "$(git rev-list --count "$HEAD_SHA..HEAD")" == "0" ]]; then
 fi
 
 python3 -I "$TOOLS/path_guard.py" --role tester --base "$HEAD_SHA" --head HEAD \
-  --size-base origin/main
+  --size-base refs/remotes/origin/main
 
 python3 -I "$TOOLS/api_commit.py" --repository "$REPOSITORY" --branch "$BRANCH" \
   --base "$HEAD_SHA" | gh api graphql --input -
