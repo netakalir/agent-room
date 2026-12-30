@@ -1,0 +1,36 @@
+name: designer
+
+on:
+  workflow_dispatch:
+    inputs:
+      ticket:
+        description: Ticket key, empty to take the next ready one
+        required: false
+        type: string
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: read
+
+jobs:
+  designer:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.review.state == 'changes_requested' &&
+      (github.event.review.user.login == 'agent-room-bug-hunter[bot]' ||
+      github.event.review.user.login == 'agent-room-architect[bot]') &&
+      github.event.pull_request.user.login == 'agent-room-designer[bot]')
+    concurrency:
+      group: designer
+      cancel-in-progress: false
+    uses: ./.github/workflows/implement.yml
+    with:
+      role: designer
+      ticket: ${{ inputs.ticket }}
+    secrets:
+      app-id: ${{ secrets.DESIGNER_APP_ID }}
+      app-private-key: ${{ secrets.DESIGNER_APP_PRIVATE_KEY }}
+      jira-email: ${{ secrets.DESIGNER_JIRA_EMAIL }}
+      jira-api-token: ${{ secrets.DESIGNER_JIRA_API_TOKEN }}
+      claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
