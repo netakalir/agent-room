@@ -124,9 +124,7 @@ def format_review_body(
     return "\n".join(lines)
 
 
-def run_gh_api(
-    args: list[str], stdin_data: str | None = None
-) -> subprocess.CompletedProcess[str]:
+def run_gh_api(args: list[str], stdin_data: str | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["gh", "api", *args],
         input=stdin_data,
@@ -155,17 +153,12 @@ def count_previous_rejections(repo: str, pr_number: str, app_slug: str) -> int:
             continue
         for review in page:
             user = review.get("user") or {}
-            if (
-                user.get("login") == bot_login
-                and review.get("state") == "CHANGES_REQUESTED"
-            ):
+            if user.get("login") == bot_login and review.get("state") == "CHANGES_REQUESTED":
                 rejections += 1
     return rejections
 
 
-def post_review(
-    repo: str, pr_number: str, head_sha: str, verdict: str, body: str
-) -> None:
+def post_review(repo: str, pr_number: str, head_sha: str, verdict: str, body: str) -> None:
     event = "APPROVE" if verdict == "APPROVED" else "REQUEST_CHANGES"
     payload = json.dumps(
         {
@@ -201,9 +194,7 @@ def add_needs_human_label(repo: str, pr_number: str) -> None:
         stdin_data=add_payload,
     )
     if add_result.returncode != 0:
-        raise RuntimeError(
-            f"Failed to add label {NEEDS_HUMAN_LABEL}: {add_result.stderr.strip()}"
-        )
+        raise RuntimeError(f"Failed to add label {NEEDS_HUMAN_LABEL}: {add_result.stderr.strip()}")
 
 
 def main() -> int:

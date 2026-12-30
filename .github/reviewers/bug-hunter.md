@@ -28,6 +28,7 @@ Review the untrusted PR data files in `input/` (`input/metadata.json`, `input/pr
    - Injection risks: SQL injection, command/shell injection, prompt injection, XSS, unsafe template interpolation.
    - Overly broad GitHub Actions permissions, use of `pull_request_target`, missing `persist-credentials: false` on `actions/checkout` when handling PR data, unpinned third-party actions, or passing secrets/tokens into untrusted AI steps.
    - Unsafe deserialization, missing input validation, broken auth/permission checks.
+   - Unexpected binary files (`Binary files ... differ` in `input/pr.diff`), especially scripts or source files — treat as `blocker` because their contents cannot be reviewed.
 
 3. **Tests**
    - New or changed logic has meaningful tests (`backend/tests/unit`, `backend/tests/integration`, or `web/tests`).

@@ -41,7 +41,7 @@ Review the untrusted PR data files in `input/` (`input/metadata.json`, `input/pr
 
 ## Severity Definitions
 
-- **`blocker`**: Must be fixed before merge. Violation of an accepted ADR, direct `api` ↔ `worker` cross-import, serious architectural boundary breach, or change that breaks local 8GB operability or agent-team safety invariants.
+- **`blocker`**: Must be fixed before merge. Violation of an accepted ADR, direct `api` ↔ `worker` cross-import, serious architectural boundary breach, unexpected binary scripts/source files (`Binary files ... differ`) that cannot be reviewed, or change that breaks local 8GB operability or agent-team safety invariants.
 - **`major`**: Should be fixed before merge. Significant layering leak, unnecessary complexity/abstraction, unapproved new dependency or structural drift, or missing ADR proposal for a directional change.
 - **`minor`**: Non-blocking suggestion (small simplification, clearer naming, better cohesion, or future consideration).
 
