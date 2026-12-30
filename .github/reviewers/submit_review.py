@@ -37,7 +37,9 @@ def extract_json_object(raw_text: str) -> dict[str, Any]:
     raise ValueError("Could not parse a JSON object from reviewer output")
 
 
-def validate_review_payload(payload: dict[str, Any]) -> tuple[str, str, list[dict[str, Any]]]:
+def validate_review_payload(
+    payload: dict[str, Any],
+) -> tuple[str, str, list[dict[str, Any]]]:
     verdict = payload.get("verdict")
     if verdict not in VALID_VERDICTS:
         raise ValueError(f"Invalid verdict: {verdict!r}")
@@ -48,12 +50,12 @@ def validate_review_payload(payload: dict[str, Any]) -> tuple[str, str, list[dic
 
     raw_findings = payload.get("findings")
     if not isinstance(raw_findings, list):
-        raise ValueError("Findings must be a list")
+        raise TypeError("Findings must be a list")
 
     findings: list[dict[str, Any]] = []
     for item in raw_findings:
         if not isinstance(item, dict):
-            raise ValueError("Each finding must be an object")
+            raise TypeError("Each finding must be an object")
         severity = item.get("severity")
         title = item.get("title")
         detail = item.get("detail")
@@ -116,7 +118,11 @@ def format_review_body(
         for finding in findings:
             location = ""
             if finding["file"]:
-                location = f" (`{finding['file']}:{finding['line']}`)" if finding["line"] else f" (`{finding['file']}`)"
+                location = (
+                    f" (`{finding['file']}:{finding['line']}`)"
+                    if finding["line"]
+                    else f" (`{finding['file']}`)"
+                )
             lines.append(f"- **[{finding['severity']}]** {finding['title']}{location}")
             lines.append(f"  {finding['detail']}")
     else:
@@ -125,7 +131,9 @@ def format_review_body(
     return "\n".join(lines)
 
 
-def run_gh_api(args: list[str], stdin_data: str | None = None) -> subprocess.CompletedProcess[str]:
+def run_gh_api(
+    args: list[str], stdin_data: str | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["gh", "api", *args],
         input=stdin_data,
@@ -154,12 +162,17 @@ def count_previous_rejections(repo: str, pr_number: str, app_slug: str) -> int:
             continue
         for review in page:
             user = review.get("user") or {}
-            if user.get("login") == bot_login and review.get("state") == "CHANGES_REQUESTED":
+            if (
+                user.get("login") == bot_login
+                and review.get("state") == "CHANGES_REQUESTED"
+            ):
                 rejections += 1
     return rejections
 
 
-def post_review(repo: str, pr_number: str, head_sha: str, verdict: str, body: str) -> None:
+def post_review(
+    repo: str, pr_number: str, head_sha: str, verdict: str, body: str
+) -> None:
     event = "APPROVE" if verdict == "APPROVED" else "REQUEST_CHANGES"
     payload = json.dumps(
         {
@@ -182,27 +195,7 @@ def post_review(repo: str, pr_number: str, head_sha: str, verdict: str, body: st
         raise RuntimeError(f"Failed to submit PR review: {result.stderr.strip()}")
 
 
-def ensure_and_add_needs_human_label(repo: str, pr_number: str) -> None:
-    label_payload = json.dumps(
-        {
-            "name": NEEDS_HUMAN_LABEL,
-            "color": "d93f0b",
-            "description": "Escalated to human review after repeated reviewer rejections",
-        }
-    )
-    create_result = run_gh_api(
-        [
-            "--method",
-            "POST",
-            f"/repos/{repo}/labels",
-            "--input",
-            "-",
-        ],
-        stdin_data=label_payload,
-    )
-    if create_result.returncode != 0 and "already_exists" not in create_result.stdout and "422" not in create_result.stderr:
-        raise RuntimeError(f"Failed to ensure label {NEEDS_HUMAN_LABEL}: {create_result.stderr.strip()}")
-
+def add_needs_human_label(repo: str, pr_number: str) -> None:
     add_payload = json.dumps({"labels": [NEEDS_HUMAN_LABEL]})
     add_result = run_gh_api(
         [
@@ -215,7 +208,9 @@ def ensure_and_add_needs_human_label(repo: str, pr_number: str) -> None:
         stdin_data=add_payload,
     )
     if add_result.returncode != 0:
-        raise RuntimeError(f"Failed to add label {NEEDS_HUMAN_LABEL}: {add_result.stderr.strip()}")
+        raise RuntimeError(
+            f"Failed to add label {NEEDS_HUMAN_LABEL}: {add_result.stderr.strip()}"
+        )
 
 
 def main() -> int:
@@ -229,7 +224,7 @@ def main() -> int:
     try:
         payload = extract_json_object(raw_output)
         verdict, summary, findings = validate_review_payload(payload)
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
         print(f"ERROR: Could not parse {reviewer_name} verdict: {exc}", file=sys.stderr)
         print(raw_output[:2000], file=sys.stderr)
         return 1
@@ -240,7 +235,7 @@ def main() -> int:
     post_review(repo, pr_number, head_sha, verdict, body)
 
     if verdict == "CHANGES_REQUESTED" and previous_rejections + 1 >= ROUND_LIMIT:
-        ensure_and_add_needs_human_label(repo, pr_number)
+        add_needs_human_label(repo, pr_number)
 
     if verdict == "APPROVED":
         return 0
