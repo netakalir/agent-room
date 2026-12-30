@@ -68,11 +68,12 @@ jobs:
       - name: Take a Jira snapshot
         id: snapshot
         env:
+          SEAL_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           JIRA_EMAIL: ${{ secrets.PLANNER_JIRA_EMAIL }}
           JIRA_API_TOKEN: ${{ secrets.PLANNER_JIRA_API_TOKEN }}
         run: |
           python3 -I scripts/agents/planner.py snapshot > "$RUNNER_TEMP/jira.md"
-          echo "snapshot=$(head -c 600000 "$RUNNER_TEMP/jira.md" | base64 -w0)" >> "$GITHUB_OUTPUT"
+          echo "snapshot=$(head -c 80000 "$RUNNER_TEMP/jira.md" | openssl enc -aes-256-cbc -pbkdf2 -pass env:SEAL_KEY | base64 -w0)" >> "$GITHUB_OUTPUT"
 
   agent:
     needs: prepare
@@ -95,10 +96,11 @@ jobs:
       - name: Restore the snapshot
         env:
           SNAPSHOT: ${{ needs.prepare.outputs.snapshot }}
+          SEAL_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           cp -R scripts/agents "$RUNNER_TEMP/agent-tools"
           mkdir -p .agent-output
-          base64 -d <<< "$SNAPSHOT" > .agent-output/jira.md
+          base64 -d <<< "$SNAPSHOT" | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL_KEY > .agent-output/jira.md
 
       - name: Run Claude
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
@@ -117,7 +119,11 @@ jobs:
 
       - name: Pack the plan
         id: pack
-        run: python3 -I "$RUNNER_TEMP/agent-tools/planner.py" pack >> "$GITHUB_OUTPUT"
+        env:
+          SEAL_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          packed="$(python3 -I "$RUNNER_TEMP/agent-tools/planner.py" pack)"
+          echo "result=$(printf '%s' "$packed" | openssl enc -aes-256-cbc -pbkdf2 -pass env:SEAL_KEY | base64 -w0)" >> "$GITHUB_OUTPUT"
 
   apply:
     needs: [prepare, agent]
@@ -157,7 +163,8 @@ jobs:
 
       - name: Apply the plan, open the log PR and update the daily summary
         env:
-          RESULT: ${{ needs.agent.outputs.result }}
+          SEALED: ${{ needs.agent.outputs.result }}
+          SEAL_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
           RUN_ID: ${{ github.run_id }}
@@ -170,4 +177,8 @@ jobs:
           JIRA_API_TOKEN: ${{ secrets.PLANNER_JIRA_API_TOKEN }}
         run: |
           cp -R scripts/agents "$RUNNER_TEMP/agent-tools"
+          if [[ -n "$SEALED" ]]; then
+            RESULT="$(base64 -d <<< "$SEALED" | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL_KEY)"
+            export RESULT
+          fi
           python3 -I "$RUNNER_TEMP/agent-tools/planner.py" apply

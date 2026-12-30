@@ -17,7 +17,7 @@ pipeline = importlib.import_module("pipeline")
 jira_script = importlib.import_module("jira")
 
 MAX_ACTIONS = 30
-MAX_PACKED_CHARS = 500_000
+MAX_PACKED_CHARS = 90_000
 MAX_LOG_CHARS = 4_000
 LABELS = (jira_script.AGENT_READY, jira_script.UI_LABEL)
 ISSUE_TYPES = ("Task", "Bug")
@@ -139,7 +139,7 @@ def pack(workdir: Path) -> str:
         "actions": actions.read_text() if actions.is_file() else "[]",
         "log": log.read_text()[:MAX_LOG_CHARS] if log.is_file() else "",
     }
-    packed = base64.b64encode(json.dumps(result).encode()).decode()
+    packed = base64.b64encode(json.dumps(result, ensure_ascii=False).encode()).decode()
     if len(packed) > MAX_PACKED_CHARS:
         raise pipeline.PipelineError("the plan is too large to hand over")
     return packed
@@ -346,7 +346,7 @@ def main(argv: Sequence[str], environment: Mapping[str, str]) -> int:
     workdir = Path.cwd()
     commands: dict[str, Callable[[], None]] = {
         "snapshot": lambda: print(snapshot(jira_from(environment))),
-        "pack": lambda: print(f"result={pack(workdir)}"),
+        "pack": lambda: print(pack(workdir)),
         "apply": lambda: run_apply(environment, workdir),
         "close": lambda: run_close(environment),
     }
