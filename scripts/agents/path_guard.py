@@ -70,6 +70,7 @@ class Commit:
     is_merge: bool
     paths: tuple[str, ...]
     is_signed_by_tester: bool = False
+    is_clean_base_merge: bool = False
 
 
 @dataclass(frozen=True)
@@ -127,8 +128,8 @@ def judging_login(commit: Commit, pr_author: str) -> str | None:
 
 
 def commit_violations(commit: Commit, login: str) -> list[str]:
-    if commit.is_merge:
-        return [f"{commit.sha[:8]}: merge commits are not allowed, rebase instead"]
+    if commit.is_merge and not commit.is_clean_base_merge:
+        return [f"{commit.sha[:8]}: only an unmodified merge of the base branch is allowed"]
     found = (path_violation(path, login) for path in commit.paths)
     return [f"{commit.sha[:8]} {violation}" for violation in found if violation]
 
@@ -164,7 +165,26 @@ def git(repo: Path, *args: str) -> str:
     return completed.stdout
 
 
-def read_commit(repo: Path, sha: str, tester_shas: frozenset[str]) -> Commit:
+def succeeds(repo: Path, *args: str) -> bool:
+    completed = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    if completed.returncode > 1:
+        completed.check_returncode()
+    return completed.returncode == 0
+
+
+def is_clean_base_merge(repo: Path, sha: str, parents: Sequence[str], base: str) -> bool:
+    if len(parents) != 2:
+        return False
+    ours, theirs = parents
+    if not succeeds(repo, "merge-base", "--is-ancestor", theirs, base):
+        return False
+    if not succeeds(repo, "merge-tree", "--write-tree", ours, theirs):
+        return False
+    expected = git(repo, "merge-tree", "--write-tree", ours, theirs).split()[0]
+    return git(repo, "rev-parse", f"{sha}^{{tree}}").strip() == expected
+
+
+def read_commit(repo: Path, sha: str, base: str, tester_shas: frozenset[str]) -> Commit:
     header = git(repo, "show", "--no-patch", "--format=%an%x00%ae%x00%P", sha)
     name, email, parents = header.rstrip("\n").split("\0")
     changed = git(
@@ -178,13 +198,15 @@ def read_commit(repo: Path, sha: str, tester_shas: frozenset[str]) -> Commit:
         "-z",
         sha,
     )
+    parent_shas = parents.split()
     return Commit(
         sha=sha,
         author_name=name,
         author_email=email,
-        is_merge=len(parents.split()) > 1,
+        is_merge=len(parent_shas) > 1,
         paths=tuple(path for path in changed.split("\0") if path),
         is_signed_by_tester=sha in tester_shas,
+        is_clean_base_merge=is_clean_base_merge(repo, sha, parent_shas, base),
     )
 
 
@@ -192,7 +214,7 @@ def read_commits(
     repo: Path, base: str, head: str, tester_shas: frozenset[str] = frozenset()
 ) -> list[Commit]:
     shas = git(repo, "rev-list", "--reverse", f"{base}..{head}").split()
-    return [read_commit(repo, sha, tester_shas) for sha in shas]
+    return [read_commit(repo, sha, base, tester_shas) for sha in shas]
 
 
 def diff_size(repo: Path, base: str, head: str) -> DiffSize:
