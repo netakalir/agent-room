@@ -1,0 +1,39 @@
+name: builder
+
+on:
+  workflow_dispatch:
+    inputs:
+      ticket:
+        description: Ticket key, empty to take the next ready one
+        required: false
+        type: string
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: builder
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  builder:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.review.state == 'changes_requested' &&
+      (github.event.review.user.login == 'agent-room-bug-hunter[bot]' ||
+      github.event.review.user.login == 'agent-room-architect[bot]') &&
+      github.event.pull_request.user.login == 'agent-room-builder[bot]')
+    uses: ./.github/workflows/implement.yml
+    with:
+      role: builder
+      ticket: ${{ inputs.ticket }}
+    secrets:
+      app-id: ${{ secrets.BUILDER_APP_ID }}
+      app-private-key: ${{ secrets.BUILDER_APP_PRIVATE_KEY }}
+      jira-email: ${{ secrets.BUILDER_JIRA_EMAIL }}
+      jira-api-token: ${{ secrets.BUILDER_JIRA_API_TOKEN }}
+      claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
