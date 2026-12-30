@@ -36,7 +36,9 @@ last_updated: 2026-12-30
 - [[python-tooling-uv]] — ‏`uv`, ‏`ruff` ו-`pytest`, בהשוואה ל-Maven ו-JUnit
 - [[ci-github-actions]] — ‏CI: ‏jobs, ‏runners, ‏required checks ונעילה לפי SHA, בהשוואה ל-Jenkins
 - [[monorepo-and-branch-protection]] — מבנה ה-repo, הגנה על `main` וסריקת סודות
+- [[agent-team]] — איך בנוי צוות הסוכנים: ‏GitHub Apps, ‏triggers, ‏gates והגנה מ-prompt injection (דף לימוד)
 
 ## סשנים
 - [[2026-12-21]] — סשן התכנון הראשון
 - [[2026-12-28]] — סביבה מקומית והקמת ה-repo
+- [[2026-12-30]] — בניית תשתית צוות הסוכנים
