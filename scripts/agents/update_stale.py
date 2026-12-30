@@ -13,13 +13,22 @@ pipeline = importlib.import_module("pipeline")
 review_feedback = importlib.import_module("review_feedback")
 
 CONFLICT_LABEL = "merge-conflict"
-VERDICTS = ("APPROVED", "CHANGES_REQUESTED")
+REJECTED = "CHANGES_REQUESTED"
+VERDICTS = ("APPROVED", REJECTED)
+MANUAL_LABEL = "needs-manual-update"
 CONFLICT_ERROR = "merge conflict"
-CURRENT_ERRORS = ("no new commits on the base branch", "expected head sha")
+CURRENT_ERROR = "no new commits on the base branch"
+MOVED_ERROR = "expected head sha"
+REFUSALS = ("http 403", "http 422")
+WORKFLOWS = ".github/workflows/"
 CONFLICT_COMMENT = (
     "`main` could not be merged into this branch because of a merge conflict. "
     "`path-guard` accepts only an unmodified merge of `main` on an agent pull request, "
     "so either close it and requeue the ticket, or resolve it as the owner and bypass the check."
+)
+MANUAL_COMMENT = (
+    "`main` changed workflow files, and the app that updates branches may not push them. "
+    "Click `Update branch` to bring this pull request up to date."
 )
 
 Record = dict[str, Any]
@@ -44,26 +53,62 @@ def is_labelled(pull: Record, name: str = CONFLICT_LABEL) -> bool:
     return any(label["name"] == name for label in pull["labels"])
 
 
+def latest_verdicts(reviews: Sequence[Record]) -> dict[str, str]:
+    return {
+        review_feedback.login(review): review["state"]
+        for review in reviews
+        if review["state"] in VERDICTS
+    }
+
+
 def is_rejected(gh: pipeline.Run, repository: str, pull: Record) -> bool:
     path = f"repos/{repository}/pulls/{pull['number']}/reviews"
     pages = json.loads(gh("api", "--paginate", "--slurp", path))
-    verdicts = {
-        review["user"]["login"]: review["state"]
-        for page in pages
-        for review in page
-        if (review.get("user") or {}).get("login") in review_feedback.REVIEWERS
-        and review["commit_id"] == pull["head"]["sha"]
-        and review["state"] in VERDICTS
-    }
-    return "CHANGES_REQUESTED" in verdicts.values()
+    reviews = [review for page in pages for review in page]
+    owner = repository.split("/")[0]
+    on_head = latest_verdicts([r for r in reviews if r["commit_id"] == pull["head"]["sha"]])
+    return latest_verdicts(reviews).get(owner) == REJECTED or any(
+        on_head.get(reviewer) == REJECTED for reviewer in review_feedback.REVIEWERS
+    )
 
 
-def report_conflict(gh: pipeline.Run, repository: str, pull: Record) -> None:
-    if is_labelled(pull):
+def report(gh: pipeline.Run, repository: str, pull: Record, label: str, comment: str) -> None:
+    if is_labelled(pull, label):
         return
     issue = f"repos/{repository}/issues/{pull['number']}"
-    gh("api", f"{issue}/comments", "-f", f"body={CONFLICT_COMMENT}")
-    gh("api", f"{issue}/labels", "-f", f"labels[]={CONFLICT_LABEL}")
+    gh("api", f"{issue}/comments", "-f", f"body={comment}")
+    gh("api", f"{issue}/labels", "-f", f"labels[]={label}")
+
+
+def clear_labels(gh: pipeline.Run, repository: str, pull: Record) -> None:
+    labels = f"repos/{repository}/issues/{pull['number']}/labels"
+    for label in (CONFLICT_LABEL, MANUAL_LABEL):
+        if is_labelled(pull, label):
+            gh("api", "-X", "DELETE", f"{labels}/{label}")
+
+
+def brings_workflows(gh: pipeline.Run, repository: str, pull: Record) -> bool:
+    comparison = json.loads(gh("api", f"repos/{repository}/compare/{pull['head']['sha']}...main"))
+    return any(file["filename"].startswith(WORKFLOWS) for file in comparison["files"])
+
+
+def is_workflow_refusal(gh: pipeline.Run, repository: str, pull: Record, message: str) -> bool:
+    if "workflow" in message:
+        return True
+    refused = any(status in message for status in REFUSALS)
+    return refused and brings_workflows(gh, repository, pull)
+
+
+def handle_refusal(gh: pipeline.Run, repository: str, pull: Record, message: str) -> bool:
+    if CONFLICT_ERROR in message:
+        report(gh, repository, pull, CONFLICT_LABEL, CONFLICT_COMMENT)
+    elif CURRENT_ERROR in message:
+        clear_labels(gh, repository, pull)
+    elif MOVED_ERROR not in message:
+        if not is_workflow_refusal(gh, repository, pull, message):
+            return False
+        report(gh, repository, pull, MANUAL_LABEL, MANUAL_COMMENT)
+    return True
 
 
 def update(gh: pipeline.Run, repository: str, pull: Record) -> None:
@@ -75,15 +120,11 @@ def update(gh: pipeline.Run, repository: str, pull: Record) -> None:
     try:
         gh("api", "-X", "PUT", path, "-f", f"expected_head_sha={pull['head']['sha']}")
     except subprocess.CalledProcessError as error:
-        message = error.stderr.lower()
-        if CONFLICT_ERROR in message:
-            report_conflict(gh, repository, pull)
-        elif not any(known in message for known in CURRENT_ERRORS):
+        if not handle_refusal(gh, repository, pull, error.stderr.lower()):
             raise
         print(f"update-stale-prs: #{number} not updated: {error.stderr}")
         return
-    if is_labelled(pull):
-        gh("api", "-X", "DELETE", f"repos/{repository}/issues/{number}/labels/{CONFLICT_LABEL}")
+    clear_labels(gh, repository, pull)
     print(f"update-stale-prs: #{number} updated")
 
 
