@@ -61,6 +61,9 @@ last_updated: 2026-12-30
 
 ‏`tester` הוא check שנכשל אם PR של סוכן לא נבדק, כדי ש-`auto-merge` לא יקדים אותו.
 
+## PR שנשאר מאחור
+`main` דורש ענף מעודכן לפני merge, ולכן אחרי כל merge ה-PRs האחרים נתקעים. ‏`update-stale-prs` ממזג את `main` לתוך כל PR של סוכן שמופעל בו `auto-merge`, עם token של ה-App, כדי שה-checks ירוצו שוב. ‏`path-guard` מקבל merge commit רק אם הוא זהה ל-merge אוטומטי מ-`main`, כדי שאי אפשר להבריח בתוכו שינוי. כל עדכון כזה מריץ מחדש את כל ה-checks, ולכן צורך מכסה.
+
 ## Kill switch ו-allowlist
 הצעד הראשון בכל job שמחזיק סודות או מריץ מודל הוא `agent-guard`:
 - `AGENTS_ENABLED` חייב להיות `true`
