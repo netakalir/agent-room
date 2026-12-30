@@ -150,7 +150,7 @@ def test_a_missing_or_malformed_result_is_refused(packed: str) -> None:
 def test_auto_merge_needs_every_gate_to_be_required(required: str, merged: bool) -> None:
     gh = Fake(required)
     pipeline.enable_auto_merge(gh, "o/r", "url")
-    assert (("pr", "merge", "url", "--auto", "--rebase") in gh.calls) is merged
+    assert (("pr", "merge", "url", "--auto", "--merge") in gh.calls) is merged
 
 
 def test_a_failing_auto_merge_does_not_fail_the_run() -> None:
