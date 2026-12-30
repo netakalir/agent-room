@@ -1,0 +1,17 @@
+/.github/ @netakalir
+/.claude/ @netakalir
+CLAUDE.md @netakalir
+CLAUDE.local.md @netakalir
+AGENTS.md @netakalir
+/CODEOWNERS @netakalir
+/scripts/agents/ @netakalir
+/backend/src/agent_room/db/models/ @netakalir
+/backend/src/agent_room/db/migrations/ @netakalir
+/backend/pyproject.toml @netakalir
+/backend/uv.lock @netakalir
+/web/package.json @netakalir
+uv.lock @netakalir
+pnpm-lock.yaml @netakalir
+package-lock.json @netakalir
+yarn.lock @netakalir
+/infra/ @netakalir
