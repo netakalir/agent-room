@@ -1,0 +1,158 @@
+name: tester
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+jobs:
+  tester:
+    name: tester
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.actor != 'agent-room-tester[bot]' &&
+      (github.event.pull_request.user.login == 'agent-room-builder[bot]' ||
+      github.event.pull_request.user.login == 'agent-room-designer[bot]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: tester-${{ inputs.pr || github.event.pull_request.number }}
+      cancel-in-progress: false
+    env:
+      REPOSITORY: ${{ github.repository }}
+      PR: ${{ inputs.pr || github.event.pull_request.number }}
+      JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL }}
+      JIRA_PROJECT: ${{ vars.JIRA_PROJECT }}
+    steps:
+      - uses: netakalir/agent-room/.github/actions/agent-guard@main
+        with:
+          agents-enabled: ${{ vars.AGENTS_ENABLED }}
+          agent-actors: ${{ vars.AGENT_ACTORS }}
+
+      - name: Mint the App token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.TESTER_APP_ID }}
+          private-key: ${{ secrets.TESTER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Look up the bot user
+        id: bot
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: echo "id=$(gh api 'users/agent-room-tester%5Bbot%5D' --jq .id)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Keep a trusted copy of the agent tools
+        env:
+          BOT_ID: ${{ steps.bot.outputs.id }}
+        run: |
+          git config user.name 'agent-room-tester[bot]'
+          git config user.email "$BOT_ID+agent-room-tester[bot]@users.noreply.github.com"
+          cp -R scripts/agents "$RUNNER_TEMP/agent-tools"
+          echo "TOOLS=$RUNNER_TEMP/agent-tools" >> "$GITHUB_ENV"
+
+      - name: Select the pull request
+        id: work
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          gh api "repos/$REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pull.json"
+          field() { jq -r "$1" "$RUNNER_TEMP/pull.json"; }
+          skip() { echo "tester: skipping, $1"; exit 0; }
+          [[ "$(field .user.login)" =~ ^agent-room-(builder|designer)\[bot\]$ ]] || skip "not an agent pull request"
+          [[ "$(field .state)" == "open" ]] || skip "not open"
+          [[ "$(field .head.repo.full_name)" == "$REPOSITORY" ]] || skip "from a fork"
+          [[ "$(field '[.labels[].name] | index("needs-human")')" == "null" ]] || skip "needs a human"
+          branch="$(field .head.ref)"
+          [[ "$branch" =~ ^(feat|bugfix|chore)/(AR-[0-9]+)-[a-z0-9-]+$ ]] || skip "unexpected branch name"
+          key="${BASH_REMATCH[2]}"
+          last="$(gh api --paginate "repos/$REPOSITORY/pulls/$PR/commits" --jq '.[].author.login' | tail -n 1)"
+          [[ "$last" != "agent-room-tester[bot]" ]] || skip "the last commit is already mine"
+          {
+            echo "key=$key"
+            echo "branch=$branch"
+            echo "head=$(field .head.sha)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Load the branch and ticket
+        if: steps.work.outputs.key != ''
+        env:
+          BRANCH: ${{ steps.work.outputs.branch }}
+          HEAD_SHA: ${{ steps.work.outputs.head }}
+          KEY: ${{ steps.work.outputs.key }}
+          JIRA_EMAIL: ${{ secrets.TESTER_JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.TESTER_JIRA_API_TOKEN }}
+        run: |
+          git switch -c "$BRANCH" "$HEAD_SHA"
+          mkdir -p .agent-output
+          python3 -I "$TOOLS/jira.py" show "$KEY" > .agent-output/ticket.md
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: steps.work.outputs.key != ''
+        with:
+          working-directory: backend
+
+      - name: Install backend dependencies
+        if: steps.work.outputs.key != ''
+        working-directory: backend
+        run: uv sync --locked
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.work.outputs.key != '' && hashFiles('web/package.json') != ''
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.work.outputs.key != '' && hashFiles('web/package.json') != ''
+        with:
+          node-version: lts/*
+
+      - name: Install web dependencies
+        if: steps.work.outputs.key != '' && hashFiles('web/package.json') != ''
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Claude
+        if: steps.work.outputs.key != ''
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        env:
+          AGENT_ROLE: tester
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          bot_id: ${{ steps.bot.outputs.id }}
+          bot_name: agent-room-tester[bot]
+          allowed_bots: agent-room-builder,agent-room-designer,agent-room-planner
+          settings: '{"env": {"AGENT_ROLE": "tester"}}'
+          prompt: |
+            Follow .github/prompts/tester.md.
+            Ticket: ${{ steps.work.outputs.key }}
+            Check command: ${{ runner.temp }}/agent-tools/check.sh
+          claude_args: |
+            --permission-mode acceptEdits
+            --max-turns 60
+            --allowedTools "Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git rm:*),Bash(git mv:*),Bash(${{ runner.temp }}/agent-tools/check.sh:*)"
+
+      - name: Commit the tests to the pull request
+        if: steps.work.outputs.key != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BRANCH: ${{ steps.work.outputs.branch }}
+          HEAD_SHA: ${{ steps.work.outputs.head }}
+        run: bash "$TOOLS/publish_tests.sh"
