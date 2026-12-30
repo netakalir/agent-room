@@ -77,6 +77,7 @@ class Commit:
 class DiffSize:
     changed_lines: int
     unreadable: tuple[str, ...] = ()
+    protected: tuple[str, ...] = ()
 
 
 def is_red(path: str) -> bool:
@@ -155,6 +156,9 @@ def violations(
             found.extend(commit_violations(commit, login))
     if forced_role or is_bot(pr_author):
         found.extend(size_violations(size))
+        found.extend(
+            f"{path}: protected path, only the owner may change it" for path in size.protected
+        )
     return found
 
 
@@ -165,23 +169,23 @@ def git(repo: Path, *args: str) -> str:
     return completed.stdout
 
 
-def succeeds(repo: Path, *args: str) -> bool:
+def probe(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     completed = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
     if completed.returncode > 1:
         completed.check_returncode()
-    return completed.returncode == 0
+    return completed
 
 
 def is_clean_base_merge(repo: Path, sha: str, parents: Sequence[str], base: str) -> bool:
     if len(parents) != 2:
         return False
     ours, theirs = parents
-    if not succeeds(repo, "merge-base", "--is-ancestor", theirs, base):
+    if probe(repo, "merge-base", "--is-ancestor", theirs, base).returncode:
         return False
-    if not succeeds(repo, "merge-tree", "--write-tree", ours, theirs):
+    merged = probe(repo, "merge-tree", "--write-tree", ours, theirs)
+    if merged.returncode:
         return False
-    expected = git(repo, "merge-tree", "--write-tree", ours, theirs).split()[0]
-    return git(repo, "rev-parse", f"{sha}^{{tree}}").strip() == expected
+    return git(repo, "rev-parse", f"{sha}^{{tree}}").strip() == merged.stdout.split()[0]
 
 
 def read_commit(repo: Path, sha: str, base: str, tester_shas: frozenset[str]) -> Commit:
@@ -221,15 +225,18 @@ def diff_size(repo: Path, base: str, head: str) -> DiffSize:
     output = git(repo, "diff", "--numstat", "--no-renames", "-z", f"{base}...{head}")
     total = 0
     unreadable: list[str] = []
+    protected: list[str] = []
     for record in filter(None, output.split("\0")):
         added, deleted, path = record.split("\t", 2)
+        if is_red(path):
+            protected.append(path)
         if PurePosixPath(path).name in LOCKFILE_NAMES:
             continue
         if added == "-":
             unreadable.append(path)
         else:
             total += int(added) + int(deleted)
-    return DiffSize(total, tuple(unreadable))
+    return DiffSize(total, tuple(unreadable), tuple(protected))
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:

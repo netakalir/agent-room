@@ -21,12 +21,17 @@ def pull(number: int, author: str = BUILDER, auto: bool = True, labels: tuple = 
 
 
 class Fake:
-    def __init__(self, pulls: list, errors: dict | None = None) -> None:
+    def __init__(
+        self, pulls: list, errors: dict | None = None, reviews: list | None = None
+    ) -> None:
+        self.reviews = reviews or []
         self.pulls = pulls
         self.errors = errors or {}
         self.calls: list[tuple[str, ...]] = []
 
     def __call__(self, *args: str) -> str:
+        if args[-1].endswith("/reviews"):
+            return json.dumps([self.reviews])
         if "--slurp" in args:
             return json.dumps([self.pulls])
         self.calls.append(args)
@@ -56,7 +61,7 @@ def test_a_conflict_is_labelled_and_commented_once() -> None:
     assert stale.update_all(first, "o/r", ACTORS)
     assert stale.update_all(again, "o/r", ACTORS)
 
-    assert first.paths()[1:] == ["repos/o/r/issues/1/labels", "repos/o/r/issues/1/comments"]
+    assert first.paths()[1:] == ["repos/o/r/issues/1/comments", "repos/o/r/issues/1/labels"]
     assert again.paths() == ["repos/o/r/pulls/1/update-branch"]
 
 
@@ -66,6 +71,30 @@ def test_the_label_is_removed_once_the_branch_updates() -> None:
     stale.update_all(gh, "o/r", ACTORS)
 
     assert gh.paths()[-1] == "repos/o/r/issues/1/labels/merge-conflict"
+
+
+@pytest.mark.parametrize(
+    ("state", "commit", "updated"),
+    [
+        ("CHANGES_REQUESTED", "sha1", False),
+        ("CHANGES_REQUESTED", "older", True),
+        ("APPROVED", "sha1", True),
+    ],
+)
+def test_a_rejected_head_is_left_for_the_fix_round(state: str, commit: str, updated: bool) -> None:
+    gh = Fake([pull(1)], reviews=[{"state": state, "commit_id": commit}])
+
+    stale.update_all(gh, "o/r", ACTORS)
+
+    assert bool(gh.calls) is updated
+
+
+def test_a_pull_request_waiting_for_a_human_is_not_updated() -> None:
+    gh = Fake([pull(1, labels=("needs-human",))])
+
+    stale.update_all(gh, "o/r", ACTORS)
+
+    assert gh.calls == []
 
 
 @pytest.mark.parametrize(
