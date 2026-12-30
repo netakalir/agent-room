@@ -117,18 +117,16 @@ def perform(jira: Any, action: Action) -> str:
     return f"{action['op']} {action['key']}"
 
 
-def apply_actions(jira: Any, actions: Any) -> list[str]:
+def apply_actions(jira: Any, actions: Any, report: list[str]) -> None:
     if not isinstance(actions, list) or len(actions) > MAX_ACTIONS:
         raise pipeline.PipelineError(f"expected a list of at most {MAX_ACTIONS} actions")
     for action in actions:
         check_action(action, jira.project)
-    report: list[str] = []
     for action in actions:
         try:
             report.append(perform(jira, action))
-        except jira_script.JiraError as error:
+        except (jira_script.JiraError, OSError) as error:
             report.append(f"failed: {action['op']}: {error}")
-    return report
 
 
 def pack(workdir: Path) -> str:
@@ -315,7 +313,7 @@ def run_apply(environment: Mapping[str, str], workdir: Path) -> None:
     report: list[str] = []
     try:
         actions, log = unpack(environment.get("RESULT", ""))
-        report = apply_actions(jira, actions)
+        apply_actions(jira, actions, report)
         remote = f"https://github.com/{repository}.git"
         open_log_pr(tools, repository, remote, environment["RUN_ID"], log, workdir)
     except pipeline.PipelineError as error:

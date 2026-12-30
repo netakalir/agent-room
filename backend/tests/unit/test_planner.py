@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from agent_scripts import load_script
@@ -45,7 +46,7 @@ def test_one_invalid_action_stops_all_of_them(action) -> None:
     valid = {"op": "comment", "key": "AR-1", "text": "x"}
 
     with pytest.raises(planner.pipeline.PipelineError):
-        planner.apply_actions(jira, [valid, action])
+        planner.apply_actions(jira, [valid, action], [])
 
     assert jira.calls == []
 
@@ -58,7 +59,8 @@ def test_valid_actions_are_applied_and_reported() -> None:
         {"op": "close_sprint", "sprint": 4},
     ]
 
-    report = planner.apply_actions(jira, actions)
+    report: list[str] = []
+    planner.apply_actions(jira, actions, report)
 
     assert report == ["append_description AR-1", "created AR-9", "sprint: closed 4"]
 
@@ -101,3 +103,98 @@ def test_summary_issue_is_created_once_then_updated(existing: str) -> None:
     body = calls[-1][-1]
     assert "sprint: closed 4" in body
     assert "AR-3 stuck" in body
+
+
+class FlakyJira(FakeJira):
+    def comment(self, key: str, text: str) -> None:
+        if key == "AR-2":
+            raise TimeoutError("slow")
+
+
+def test_a_network_failure_keeps_the_report_of_what_already_happened() -> None:
+    actions = [{"op": "comment", "key": key, "text": "x"} for key in ("AR-1", "AR-2", "AR-3")]
+    report: list[str] = []
+
+    planner.apply_actions(FlakyJira(), actions, report)
+
+    assert report == ["comment AR-1", "failed: comment: slow", "comment AR-3"]
+
+
+def recorder(calls: list[tuple]):
+    def run(*args: str) -> str:
+        calls.append(args)
+        return ""
+
+    return run
+
+
+def test_the_log_entry_is_appended_and_opened_as_a_pr(tmp_path: Path) -> None:
+    (tmp_path / "docs/wiki").mkdir(parents=True)
+    (tmp_path / planner.LOG_PATH).write_text("old\n")
+    git, gh = [], []
+    tools = planner.pipeline.Tools(git=recorder(git), gh=recorder(gh), jira=recorder([]))
+
+    planner.open_log_pr(tools, "o/r", "remote", "42", "new entry", tmp_path)
+
+    assert (tmp_path / planner.LOG_PATH).read_text() == "old\n\nnew entry\n"
+    assert git[-1][-2:] == ("remote", "HEAD:refs/heads/chore/AR-51-planner-log-42")
+    assert gh[0][:2] == ("pr", "create")
+
+
+def test_an_empty_log_opens_nothing(tmp_path: Path) -> None:
+    calls: list[tuple] = []
+    run = recorder(calls)
+    tools = planner.pipeline.Tools(git=run, gh=run, jira=run)
+
+    planner.open_log_pr(tools, "o/r", "remote", "42", " ", tmp_path)
+
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("actions", "fails"),
+    [([{"op": "comment", "key": "AR-1", "text": "x"}], False), ([{"op": "nope"}], True)],
+)
+def test_apply_always_publishes_the_summary(
+    monkeypatch, tmp_path: Path, actions: list, fails: bool
+) -> None:
+    gh: list[tuple] = []
+    run = recorder(gh)
+    tools = planner.pipeline.Tools(git=recorder([]), gh=run, jira=run)
+    monkeypatch.setattr(planner, "jira_from", lambda environment: FakeJira())
+    monkeypatch.setattr(planner.pipeline, "real_tools", lambda workdir: tools)
+    (tmp_path / ".agent-output").mkdir()
+    (tmp_path / ".agent-output/actions.json").write_text(json.dumps(actions))
+    environment = {
+        "REPOSITORY": "o/r",
+        "OWNER": "owner",
+        "RUN_ID": "1",
+        "RESULT": planner.pack(tmp_path),
+    }
+
+    if fails:
+        with pytest.raises(planner.pipeline.PipelineError):
+            planner.run_apply(environment, tmp_path)
+    else:
+        planner.run_apply(environment, tmp_path)
+
+    assert ("issue", "create") in [call[:2] for call in gh]
+
+
+def test_the_snapshot_lists_sprints_and_both_queues() -> None:
+    class SnapshotJira:
+        project = "AR"
+
+        def sprints(self) -> list[dict]:
+            return [{"id": 1, "state": "active", "name": "S1"}]
+
+        def search(self, jql: str) -> list[dict]:
+            fields = {"summary": "t", "status": {"name": "To Do"}}
+            key = "AR-1" if "openSprints" in jql and "EMPTY" not in jql else "AR-2"
+            return [{"key": key, "fields": fields}]
+
+    text = planner.snapshot(SnapshotJira())
+
+    assert "1\tactive\tS1" in text
+    assert text.index("# Open sprint") < text.index("AR-1") < text.index("# Backlog")
+    assert "AR-2" in text.split("# Backlog")[1]
