@@ -64,6 +64,8 @@ last_updated: 2026-12-30
 ## PR שנשאר מאחור
 `main` דורש ענף מעודכן לפני merge, ולכן אחרי כל merge ה-PRs האחרים נתקעים. ‏`update-stale-prs` ממזג את `main` לתוך כל PR של סוכן שמופעל בו `auto-merge`, עם token של ה-App, כדי שה-checks ירוצו שוב. ‏`path-guard` מקבל merge commit רק אם הוא זהה ל-merge אוטומטי מ-`main`, כדי שאי אפשר להבריח בתוכו שינוי. כל עדכון כזה מריץ מחדש את כל ה-checks, ולכן צורך מכסה.
 
+לא כל PR מתעדכן: מדלגים על `needs-human` ועל PR שאחד ה-reviewers דחה ב-commit האחרון שלו, כדי שעדכונים לא ישרפו את סבבי התיקון. בקונפליקט ה-PR מקבל תווית `merge-conflict` ותגובה אחת, ואתה סוגר ומחזיר את ה-ticket לתור, או פותר ועוקף את ה-check. תיקון שנדחף אחרי ש-`main` זז נשאר מאחור עד ה-push הבא או הרצה ידנית.
+
 ## Kill switch ו-allowlist
 הצעד הראשון בכל job שמחזיק סודות או מריץ מודל הוא `agent-guard`:
 - `AGENTS_ENABLED` חייב להיות `true`
