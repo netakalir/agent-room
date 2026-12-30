@@ -247,3 +247,36 @@ def test_main_labels_before_posting_on_third_rejection(monkeypatch: pytest.Monke
     monkeypatch.setattr(sr, "count_previous_rejections", lambda *_a: 2)
     assert sr.main() == 1
     assert order == ["label", "post"]
+
+
+def test_extract_summary_he_handles_value_and_missing() -> None:
+    assert sr.extract_summary_he({"summary_he": "  השתנה מסך ההגדרות.  "}) == "השתנה מסך ההגדרות."
+    assert sr.extract_summary_he({}) == sr.MISSING_SUMMARY_HE
+    assert sr.extract_summary_he({"summary_he": "   "}) == sr.MISSING_SUMMARY_HE
+    assert sr.extract_summary_he({"summary_he": None}) == sr.MISSING_SUMMARY_HE
+
+
+def test_format_review_body_places_summary_he_at_top() -> None:
+    body = sr.format_review_body(
+        "bug-hunter",
+        "APPROVED",
+        "English summary.",
+        [],
+        overridden=False,
+        summary_he="סיכום בעברית לבעל המוצר.",
+    )
+    assert body.index("סיכום בעברית לבעל המוצר.") < body.index("English summary.")
+
+
+def test_main_posts_review_with_fallback_when_summary_he_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set_env(monkeypatch, json.dumps({"verdict": "APPROVED", "summary": "Good.", "findings": []}))
+    bodies: list[str] = []
+
+    monkeypatch.setattr(sr, "count_previous_rejections", lambda *_a: 0)
+    monkeypatch.setattr(sr, "post_review", lambda _r, _p, _s, _v, body: bodies.append(body))
+
+    assert sr.main() == 0
+    assert len(bodies) == 1
+    assert sr.MISSING_SUMMARY_HE in bodies[0]
