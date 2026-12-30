@@ -113,6 +113,7 @@ jobs:
 
       - name: Load the ticket
         id: work
+        shell: bash
         if: steps.claim.outputs.key != '' || steps.fix.outputs.key != ''
         env:
           KEY: ${{ steps.claim.outputs.key || steps.fix.outputs.key }}
