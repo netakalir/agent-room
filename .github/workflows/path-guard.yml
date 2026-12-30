@@ -30,9 +30,14 @@ jobs:
           AUTHOR: ${{ github.event.pull_request.user.login }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          if ! git show "origin/$DEFAULT_BRANCH:scripts/agents/path_guard.py" > "$RUNNER_TEMP/path_guard.py"; then
+          if [[ "$AUTHOR" == *"[bot]" && "$BASE_REF" != "$DEFAULT_BRANCH" ]]; then
+            echo "::error::agent pull requests must target $DEFAULT_BRANCH"
+            exit 1
+          fi
+          if ! git show "refs/remotes/origin/$DEFAULT_BRANCH:scripts/agents/path_guard.py" > "$RUNNER_TEMP/path_guard.py"; then
             if [[ "$AUTHOR" == *"[bot]" ]]; then
               echo "::error::path-guard is missing on the default branch"
               exit 1

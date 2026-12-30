@@ -12,12 +12,14 @@ TESTER = "agent-room-tester[bot]"
 PLANNER = "agent-room-planner[bot]"
 
 
-def commit(*paths: str, author: str = "someone", is_merge: bool = False, signed: bool = False):
+def commit(
+    *paths: str, author: str = "someone", is_merge: bool = False, signed: bool = False
+) -> "guard.Commit":
     email = f"1+{author}@users.noreply.github.com"
     return guard.Commit("a" * 40, author, email, is_merge, paths, signed)
 
 
-def check(pr_author: str, *commits, changed_lines: int = 10) -> list[str]:
+def check(pr_author: str, *commits: "guard.Commit", changed_lines: int = 10) -> list[str]:
     return guard.violations(commits, pr_author, guard.DiffSize(changed_lines))
 
 
@@ -120,6 +122,7 @@ def run_git(repo: Path, *args: str) -> None:
 
 
 def repo_with_branch(path: Path) -> Path:
+    path.mkdir(exist_ok=True)
     run_git(path, "init", "--initial-branch=main")
     (path / ".github").mkdir()
     (path / ".github" / "ci.yml").write_text("name: ci\n")
@@ -166,6 +169,22 @@ def test_exit_code_reflects_the_verdict(tmp_path: Path, file: str, status: int) 
 
     assert guard.main([*shared, "--author", PLANNER]) == status
     assert guard.main([*shared, "--role", "planner", "--size-base", "main"]) == status
+
+
+def test_signed_tester_shas_are_read_from_a_file(tmp_path: Path) -> None:
+    repo = repo_with_branch(tmp_path / "repo")
+    (repo / "backend" / "tests").mkdir(parents=True)
+    (repo / "backend" / "tests" / "test_a.py").write_text("x\n")
+    commit_all(repo)
+    head = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    )
+    shas = tmp_path / "shas"
+    shas.write_text(head.stdout)
+    shared = ["--repo", str(repo), "--base", "main", "--head", "work", "--author", BUILDER]
+
+    assert guard.main(shared) == 1
+    assert guard.main([*shared, "--tester-shas", str(shas)]) == 0
 
 
 def test_codeowners_covers_every_protected_path() -> None:
