@@ -34,9 +34,13 @@ last_updated: 2026-12-30
 
 | job | מה רץ בו | אילו סודות |
 |---|---|---|
-| `prepare` | קוד קבוע: לקיחת ticket, איסוף נתונים | ‏App ו-Jira (ב-`planner`: רק Jira) |
+| `prepare` | קוד קבוע: לקיחת ticket, איסוף נתונים | ‏App ו-Jira (ב-`planner`: רק Jira), ומפתח ההצפנה |
 | `agent` | המודל | רק ה-token של `Claude`. ל-GitHub קריאה בלבד |
 | `publish` (ב-`planner`: ‏`apply`) | קוד קבוע על `runner` נקי | ‏App, ובמידת הצורך Jira |
+
+מפתח ההצפנה הוא ה-token של `Claude` עצמו: תוכן מ-Jira עובר בין ה-jobs מוצפן, כי ה-repo ציבורי וערכים ש-job מקבל כ-`env` מודפסים ב-log. לכן ה-token הארוך נמצא גם ב-`prepare`, וב-`planner` גם ב-`apply`.
+
+בתוך ה-job של המודל מותקן `bubblewrap`, כלי בידוד של Linux. בלעדיו הסתרת ה-token מתהליכי המשנה לא חוסמת קריאה דרך `/proc`.
 
 בין ה-jobs עוברים רק נתונים: `git bundle` (קובץ עם commits) או רשימת פעולות. ‏`publish` לא מריץ שום דבר מהם, אלא בודק אותם ורק אז עושה `push`. ב-Spring זה דומה להפרדה בין קלט לא אמין לשכבת השירות: ה-controller לא סומך על ה-client, ומאמת לפני שהוא כותב ל-DB.
 
