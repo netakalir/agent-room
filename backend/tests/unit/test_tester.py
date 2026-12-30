@@ -1,5 +1,6 @@
 import base64
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -86,7 +87,7 @@ def test_findings_label_the_pr_and_fail_the_run(tmp_path: Path) -> None:
     ("raw", "allowed"),
     [
         (":000000 100644 0 a A\tbackend/tests/a.py", True),
-        (":100644 000000 a 0 D\tbackend/tests/a.py", True),
+        (":100644 000000 a 0 D\tbackend/tests/a.py", False),
         (":000000 120000 0 a A\tbackend/tests/link", False),
         (":100644 100755 a b M\tbackend/tests/run.py", False),
     ],
@@ -143,3 +144,24 @@ def test_a_run_on_an_outdated_head_changes_nothing(tmp_path: Path) -> None:
     gh = Gh(head="newer")
     publish(tmp_path, gh, blank(), "the source is wrong")
     assert gh.calls == []
+
+
+@pytest.mark.parametrize(("head_after", "raises"), [("newer", False), ("abc", True)])
+def test_a_rejected_commit_is_an_error_only_if_the_head_did_not_move(
+    tmp_path: Path, monkeypatch, head_after: str, raises: bool
+) -> None:
+    gh = Gh()
+
+    def reject(*args) -> None:
+        gh.head = head_after
+        raise subprocess.CalledProcessError(1, "gh", stderr="stale head")
+
+    monkeypatch.setattr(tester, "commit_tests", reject)
+    fields = dict.fromkeys(("branch", "title", "body", "blocked"), "") | {"bundle": "eA=="}
+    packed = base64.b64encode(json.dumps(fields).encode()).decode()
+
+    if raises:
+        with pytest.raises(subprocess.CalledProcessError):
+            publish(tmp_path, gh, packed, "")
+    else:
+        publish(tmp_path, gh, packed, "")

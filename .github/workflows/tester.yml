@@ -123,12 +123,12 @@ jobs:
           TICKET: ${{ needs.prepare.outputs.ticket }}
           SEAL_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
-          if ! git diff --quiet origin/main...HEAD -- CLAUDE.md '**/CLAUDE.md' .claude .mcp.json .github; then
+          if ! git diff --quiet refs/remotes/origin/main...HEAD -- CLAUDE.md '**/CLAUDE.md' .claude .mcp.json .github; then
             echo "::error::the pull request changes agent configuration"
             exit 1
           fi
           git switch -C "$BRANCH"
-          git archive origin/main scripts/agents | tar -x -C "$RUNNER_TEMP"
+          git archive refs/remotes/origin/main scripts/agents | tar -x -C "$RUNNER_TEMP"
           echo "TOOLS=$RUNNER_TEMP/scripts/agents" >> "$GITHUB_ENV"
           mkdir -p .agent-output
           base64 -d <<< "$TICKET" | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL_KEY > .agent-output/ticket.md
@@ -185,7 +185,7 @@ jobs:
           claude_args: |
             --permission-mode acceptEdits
             --max-turns 60
-            --allowedTools "Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git rm:*),Bash(git mv:*),Bash(${{ runner.temp }}/scripts/agents/check.sh:*)"
+            --allowedTools "Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(${{ runner.temp }}/scripts/agents/check.sh:*)"
             --disallowedTools "Read(//proc/**)"
 
       - name: Pack the result
@@ -195,7 +195,7 @@ jobs:
         run: |
           python3 -I "$TOOLS/pipeline.py" pack --base "$BASE" >> "$GITHUB_OUTPUT"
           if [[ -f .agent-output/findings.md ]]; then
-            echo "findings=$(head -c 20000 .agent-output/findings.md | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+            echo "findings=$(head -c 20000 .agent-output/findings.md | base64 -w0)" >> "$GITHUB_OUTPUT"
           fi
 
   publish:
@@ -300,4 +300,4 @@ jobs:
           JIRA_API_TOKEN: ${{ secrets.TESTER_JIRA_API_TOKEN }}
         run: |
           python3 -I scripts/agents/pipeline.py handoff --repository "$REPOSITORY" --key "$KEY" \
-            --pr "$PR" --message "The tester did not finish: $RUN_URL"
+            --pr "$PR" --message "The tester did not finish or found a problem: $RUN_URL"

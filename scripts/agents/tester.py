@@ -1,4 +1,5 @@
 import argparse
+import base64
 import importlib
 import json
 import os
@@ -17,6 +18,7 @@ api_commit = importlib.import_module("api_commit")
 AGENT_AUTHOR = re.compile(r"^agent-room-(builder|designer)\[bot\]$")
 TESTER = "agent-room-tester[bot]"
 PLAIN_FILE_MODE = "100644"
+DELETED_MODE = "000000"
 
 Record = dict[str, Any]
 
@@ -58,8 +60,15 @@ def select(pull: Record, commits: Sequence[Record], repository: str) -> Selectio
 def check_modes(git: pipeline.Run, base: str) -> None:
     for line in git("diff", "--raw", "--no-renames", base, "HEAD").splitlines():
         mode = line.split()[1]
-        if mode not in (PLAIN_FILE_MODE, "000000"):
+        if mode == DELETED_MODE:
+            raise pipeline.PipelineError(f"the tester may not delete tests: {line}")
+        if mode != PLAIN_FILE_MODE:
             raise pipeline.PipelineError(f"only regular files can be committed: {line}")
+
+
+def has_moved(tools: pipeline.Tools, target: pipeline.Target, pr: str) -> bool:
+    path = f"repos/{target.repository}/pulls/{pr}"
+    return tools.gh("api", path, "--jq", ".head.sha") != target.base
 
 
 def publish(
@@ -72,8 +81,7 @@ def publish(
     scratch: Path,
 ) -> None:
     result = pipeline.unpack(packed)
-    current = tools.gh("api", f"repos/{target.repository}/pulls/{pr}", "--jq", ".head.sha")
-    if current != target.base:
+    if has_moved(tools, target, pr):
         print("tester: the pull request moved on, a newer run covers it")
         return
     if result.blocked:
@@ -83,7 +91,13 @@ def publish(
         tools.gh("api", labels, "-f", f"labels[]={pipeline.NEEDS_HUMAN}")
         tools.gh("pr", "comment", pr, "--repo", target.repository, "--body", findings)
     if result.bundle:
-        commit_tests(tools, target, result, workdir, scratch)
+        try:
+            commit_tests(tools, target, result, workdir, scratch)
+        except subprocess.CalledProcessError:
+            if not has_moved(tools, target, pr):
+                raise
+            print("tester: the pull request moved on, a newer run covers it")
+            return
     if findings:
         raise pipeline.PipelineError("the tester found a problem in the source, see the comment")
 
@@ -148,7 +162,7 @@ def main(argv: Sequence[str], environment: Mapping[str, str]) -> int:
             pipeline.real_tools(workdir),
             target,
             environment.get("RESULT", ""),
-            environment.get("FINDINGS", ""),
+            base64.b64decode(environment.get("FINDINGS", "")).decode(errors="replace"),
             args.pr,
             workdir,
             Path(environment["RUNNER_TEMP"]),
