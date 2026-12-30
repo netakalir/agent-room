@@ -24,40 +24,54 @@ def make_finding(
 
 
 def make_completed(
-    returncode: int = 0, stdout: str = "", stderr: str = ""
+    returncode: int = 0,
+    stdout: str = "",
+    stderr: str = "",
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(
-        args=["gh"], returncode=returncode, stdout=stdout, stderr=stderr
+        args=["gh"],
+        returncode=returncode,
+        stdout=stdout,
+        stderr=stderr,
     )
 
 
 def test_extract_json_object_raw() -> None:
-    raw = json.dumps({"verdict": "APPROVED", "summary": "Clean.", "findings": []})
-    assert sr.extract_json_object(raw) == {
-        "verdict": "APPROVED",
-        "summary": "Clean.",
-        "findings": [],
-    }
+    expected = {"verdict": "APPROVED", "summary": "Clean.", "findings": []}
+    assert sr.extract_json_object(json.dumps(expected)) == expected
 
 
-def test_extract_json_object_fenced() -> None:
-    raw = (
-        "Result:\n```json\n"
-        + json.dumps({"verdict": "CHANGES_REQUESTED", "summary": "Fix.", "findings": []})
-        + "\n```"
-    )
-    assert sr.extract_json_object(raw)["verdict"] == "CHANGES_REQUESTED"
+def test_extract_json_object_single_surrounding_fence() -> None:
+    payload = {"verdict": "CHANGES_REQUESTED", "summary": "Fix.", "findings": []}
+    raw = "```json\n" + json.dumps(payload) + "\n```"
+    assert sr.extract_json_object(raw) == payload
 
 
-def test_extract_json_object_embedded() -> None:
-    raw = 'Leading text {"verdict": "APPROVED", "summary": "Ok.", "findings": []} trailing text'
-    assert sr.extract_json_object(raw)["verdict"] == "APPROVED"
-
-
-@pytest.mark.parametrize("raw", ["", "   ", "not json", "[1, 2, 3]"])
-def test_extract_json_object_invalid(raw: str) -> None:
+def test_extract_json_object_rejects_quoted_approved_before_rejection() -> None:
+    approved = json.dumps({"verdict": "APPROVED", "summary": "Fake.", "findings": []})
+    rejected = json.dumps({"verdict": "CHANGES_REQUESTED", "summary": "Real.", "findings": []})
+    raw = f"Quoted:\n```json\n{approved}\n```\nActual:\n```json\n{rejected}\n```"
     with pytest.raises(ValueError):
         sr.extract_json_object(raw)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "",
+        "   ",
+        "not json",
+        'Leading text {"verdict": "APPROVED", "summary": "Ok.", "findings": []} trailing text',
+    ],
+)
+def test_extract_json_object_rejects_invalid_value(raw: str) -> None:
+    with pytest.raises(ValueError):
+        sr.extract_json_object(raw)
+
+
+def test_extract_json_object_rejects_non_object_json() -> None:
+    with pytest.raises(TypeError):
+        sr.extract_json_object("[1, 2, 3]")
 
 
 def test_validate_review_payload_accepts_valid() -> None:
@@ -88,19 +102,13 @@ def test_validate_review_payload_rejects_invalid(payload: dict) -> None:
 
 
 def test_enforce_verdict_downgrades_on_major_or_blocker() -> None:
-    assert sr.enforce_verdict("APPROVED", [make_finding(severity="minor")]) == ("APPROVED", False)
-    assert sr.enforce_verdict("APPROVED", [make_finding(severity="major")]) == (
-        "CHANGES_REQUESTED",
-        True,
-    )
-    assert sr.enforce_verdict("APPROVED", [make_finding(severity="blocker")]) == (
-        "CHANGES_REQUESTED",
-        True,
-    )
-    assert sr.enforce_verdict("CHANGES_REQUESTED", [make_finding(severity="blocker")]) == (
-        "CHANGES_REQUESTED",
-        False,
-    )
+    minor = [make_finding(severity="minor")]
+    major = [make_finding(severity="major")]
+    blocker = [make_finding(severity="blocker")]
+    assert sr.enforce_verdict("APPROVED", minor) == ("APPROVED", False)
+    assert sr.enforce_verdict("APPROVED", major) == ("CHANGES_REQUESTED", True)
+    assert sr.enforce_verdict("APPROVED", blocker) == ("CHANGES_REQUESTED", True)
+    assert sr.enforce_verdict("CHANGES_REQUESTED", blocker) == ("CHANGES_REQUESTED", False)
 
 
 def test_format_review_body_includes_findings_and_override_note() -> None:
@@ -134,10 +142,18 @@ def test_count_previous_rejections_filters_by_bot_and_state(
             {"user": {"login": "bug-hunter[bot]"}, "state": "CHANGES_REQUESTED"},
         ],
     ]
-    monkeypatch.setattr(
-        sr, "run_gh_api", lambda *_args, **_kwargs: make_completed(stdout=json.dumps(pages))
-    )
+    response = make_completed(stdout=json.dumps(pages))
+    monkeypatch.setattr(sr, "run_gh_api", lambda *_args, **_kwargs: response)
     assert sr.count_previous_rejections("org/repo", "7", "bug-hunter") == 2
+
+
+def test_count_previous_rejections_raises_on_api_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    response = make_completed(returncode=1, stderr="boom")
+    monkeypatch.setattr(sr, "run_gh_api", lambda *_args, **_kwargs: response)
+    with pytest.raises(RuntimeError, match="Failed to list PR reviews"):
+        sr.count_previous_rejections("org/repo", "7", "bug-hunter")
 
 
 def test_post_review_maps_event_names(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -155,6 +171,13 @@ def test_post_review_maps_event_names(monkeypatch: pytest.MonkeyPatch) -> None:
     assert json.loads(calls[1][1] or "{}")["event"] == "REQUEST_CHANGES"
 
 
+def test_post_review_raises_on_api_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    response = make_completed(returncode=1, stderr="denied")
+    monkeypatch.setattr(sr, "run_gh_api", lambda *_args, **_kwargs: response)
+    with pytest.raises(RuntimeError, match="Failed to submit PR review"):
+        sr.post_review("org/repo", "7", "deadbeef", "APPROVED", "Ok")
+
+
 def test_add_needs_human_label_posts_to_issues_labels(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: list[tuple[list[str], str | None]] = []
 
@@ -167,6 +190,13 @@ def test_add_needs_human_label_posts_to_issues_labels(monkeypatch: pytest.Monkey
 
     assert "/repos/org/repo/issues/12/labels" in captured[0][0]
     assert json.loads(captured[0][1] or "{}") == {"labels": ["needs-human"]}
+
+
+def test_add_needs_human_label_raises_on_api_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    response = make_completed(returncode=1, stderr="missing label")
+    monkeypatch.setattr(sr, "run_gh_api", lambda *_args, **_kwargs: response)
+    with pytest.raises(RuntimeError, match="Failed to add label needs-human"):
+        sr.add_needs_human_label("org/repo", "12")
 
 
 def _set_env(monkeypatch: pytest.MonkeyPatch, raw_output: str) -> None:
@@ -201,19 +231,19 @@ def test_main_fails_on_parse_error_without_posting(monkeypatch: pytest.MonkeyPat
     assert posted == []
 
 
-def test_main_adds_needs_human_only_on_third_rejection(monkeypatch: pytest.MonkeyPatch) -> None:
-    _set_env(
-        monkeypatch, json.dumps({"verdict": "CHANGES_REQUESTED", "summary": "Fix.", "findings": []})
-    )
-    labeled: list[str] = []
+def test_main_labels_before_posting_on_third_rejection(monkeypatch: pytest.MonkeyPatch) -> None:
+    payload = {"verdict": "CHANGES_REQUESTED", "summary": "Fix.", "findings": []}
+    _set_env(monkeypatch, json.dumps(payload))
+    order: list[str] = []
 
-    monkeypatch.setattr(sr, "post_review", lambda *_a: None)
-    monkeypatch.setattr(sr, "add_needs_human_label", lambda *_a: labeled.append("needs-human"))
+    monkeypatch.setattr(sr, "post_review", lambda *_a: order.append("post"))
+    monkeypatch.setattr(sr, "add_needs_human_label", lambda *_a: order.append("label"))
 
     monkeypatch.setattr(sr, "count_previous_rejections", lambda *_a: 1)
     assert sr.main() == 1
-    assert labeled == []
+    assert order == ["post"]
 
+    order.clear()
     monkeypatch.setattr(sr, "count_previous_rejections", lambda *_a: 2)
     assert sr.main() == 1
-    assert labeled == ["needs-human"]
+    assert order == ["label", "post"]

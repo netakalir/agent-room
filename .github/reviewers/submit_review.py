@@ -10,6 +10,7 @@ VALID_SEVERITIES = {"blocker", "major", "minor"}
 BLOCKING_SEVERITIES = {"blocker", "major"}
 NEEDS_HUMAN_LABEL = "needs-human"
 ROUND_LIMIT = 3
+FENCED_JSON_RE = re.compile(r"\A```(?:json)?\s*\n(.*?)\n```\Z", re.DOTALL)
 
 
 def extract_json_object(raw_text: str) -> dict[str, Any]:
@@ -17,24 +18,18 @@ def extract_json_object(raw_text: str) -> dict[str, Any]:
     if not stripped:
         raise ValueError("Empty reviewer output")
 
-    candidates = [stripped]
-    for match in re.finditer(r"```(?:json)?\s*(\{.*?\})\s*```", stripped, re.DOTALL):
-        candidates.append(match.group(1))
+    match = FENCED_JSON_RE.match(stripped)
+    candidate = match.group(1).strip() if match else stripped
 
-    start = stripped.find("{")
-    end = stripped.rfind("}")
-    if start != -1 and end > start:
-        candidates.append(stripped[start : end + 1])
+    try:
+        parsed = json.loads(candidate)
+    except json.JSONDecodeError as exc:
+        raise ValueError("Reviewer output must be a single JSON object") from exc
 
-    for candidate in candidates:
-        try:
-            parsed = json.loads(candidate)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(parsed, dict):
-            return parsed
+    if not isinstance(parsed, dict):
+        raise TypeError("Reviewer output JSON must be an object")
 
-    raise ValueError("Could not parse a JSON object from reviewer output")
+    return parsed
 
 
 def validate_review_payload(
@@ -106,23 +101,21 @@ def format_review_body(
         summary,
     ]
     if overridden:
-        lines.extend(
-            [
-                "",
-                "Verdict was downgraded from `APPROVED` to `CHANGES_REQUESTED` because at least one `blocker` or `major` finding is present.",
-            ]
+        note = (
+            "Verdict was downgraded from `APPROVED` to `CHANGES_REQUESTED` "
+            "because at least one `blocker` or `major` finding is present."
         )
+        lines.extend(["", note])
 
     if findings:
         lines.extend(["", "### Findings", ""])
         for finding in findings:
             location = ""
             if finding["file"]:
-                location = (
-                    f" (`{finding['file']}:{finding['line']}`)"
-                    if finding["line"]
-                    else f" (`{finding['file']}`)"
-                )
+                if finding["line"]:
+                    location = f" (`{finding['file']}:{finding['line']}`)"
+                else:
+                    location = f" (`{finding['file']}`)"
             lines.append(f"- **[{finding['severity']}]** {finding['title']}{location}")
             lines.append(f"  {finding['detail']}")
     else:
@@ -231,11 +224,12 @@ def main() -> int:
 
     verdict, overridden = enforce_verdict(verdict, findings)
     previous_rejections = count_previous_rejections(repo, pr_number, app_slug)
-    body = format_review_body(reviewer_name, verdict, summary, findings, overridden)
-    post_review(repo, pr_number, head_sha, verdict, body)
 
     if verdict == "CHANGES_REQUESTED" and previous_rejections + 1 >= ROUND_LIMIT:
         add_needs_human_label(repo, pr_number)
+
+    body = format_review_body(reviewer_name, verdict, summary, findings, overridden)
+    post_review(repo, pr_number, head_sha, verdict, body)
 
     if verdict == "APPROVED":
         return 0
