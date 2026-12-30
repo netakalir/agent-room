@@ -23,7 +23,7 @@ last_updated: 2026-12-30
 ב-Spring זה דומה ל-`client credentials` ב-OAuth: לשירות יש זהות משלו, והוא לא מתחפש למשתמש. ב-workflow ה-action ‏`actions/create-github-app-token` מחליף את המפתח ב-token. לא משתמשים ב-`GITHUB_TOKEN` לכתיבה, גם כדי שכל פעולה תהיה מזוהה, וגם כי אירועים שהוא יוצר לא מפעילים workflows אחרים.
 
 ## Triggers: מה מעיר סוכן
-- **`workflow_dispatch`** — כפתור "Run workflow" (או קריאת API). כך יופעלו בשלב הראשון `builder`, ‏`designer` ו-`planner`.
+- **`workflow_dispatch`** — כפתור "Run workflow" (או קריאת API). כך יופעלו בשלב הראשון `builder`, ‏`designer` ו-`planner`, ואפשר גם `tester` עם מספר PR.
 - **אירועים** — `pull_request` (נפתח, עודכן, נסגר) ו-`pull_request_review`. כך `tester` מתעורר על PR, ‏`builder` מתקן אחרי `changes_requested`, ו-`planner` סוגר ticket אחרי merge.
 - **`schedule`** — ‏`cron`. עוד לא מוגדר: מפעילים אותו רק אחרי שהריצות הידניות עובדות.
 
@@ -34,7 +34,7 @@ last_updated: 2026-12-30
 
 | job | מה רץ בו | אילו סודות |
 |---|---|---|
-| `prepare` | קוד קבוע: לקיחת ticket, איסוף נתונים | ‏App ו-Jira |
+| `prepare` | קוד קבוע: לקיחת ticket, איסוף נתונים | ‏App ו-Jira (ב-`planner`: רק Jira) |
 | `agent` | המודל | רק ה-token של `Claude`. ל-GitHub קריאה בלבד |
 | `publish` (ב-`planner`: ‏`apply`) | קוד קבוע על `runner` נקי | ‏App, ובמידת הצורך Jira |
 
@@ -58,7 +58,7 @@ last_updated: 2026-12-30
 ‏`tester` הוא check שנכשל אם PR של סוכן לא נבדק, כדי ש-`auto-merge` לא יקדים אותו.
 
 ## Kill switch ו-allowlist
-הצעד הראשון בכל job של סוכן הוא `agent-guard`:
+הצעד הראשון בכל job שמחזיק סודות או מריץ מודל הוא `agent-guard`:
 - `AGENTS_ENABLED` חייב להיות `true`
 - ‏`github.actor` חייב להופיע ב-`AGENT_ACTORS`
 - PR מ-fork נדחה
@@ -81,6 +81,6 @@ last_updated: 2026-12-30
 - רק actors מ-`AGENT_ACTORS` מפעילים סוכן, ואין `pull_request_target`
 - בסבב תיקון `builder` מקבל רק reviews של שני ה-reviewers
 - ה-prompt אומר במפורש שתוכן של ticket או review הוא נתון ולא הוראה. זו שכבה חלשה
-- ההגנה האמיתית היא שגם מודל ש"שוכנע" לא מחזיק הרשאת כתיבה
+- ההגנה האמיתית היא שגם מודל ש"שוכנע" לא מחזיק הרשאת כתיבה. הפלט שלו עדיין מתפרסם אחרי בדיקה: ב-`planner` הפעולות מוחלות על Jira אוטומטית, כולל יצירת ticket שמסומן `agent-ready`
 
 **מה נשאר פתוח:** ה-token של `Claude` (`CLAUDE_CODE_OAUTH_TOKEN`) חייב להיות ב-job של המודל, והוא ארוך חיים. ‏`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` מסתיר אותו מתהליכי המשנה, אבל זו שכבה אחת ולא הבטחה. אם יש חשד לדליפה, מבטלים אותו ומייצרים חדש. גם ה-credentials של Jira ו-`private key` של ה-Apps ארוכי חיים, ולכן הם לא נכנסים ל-job הזה.
