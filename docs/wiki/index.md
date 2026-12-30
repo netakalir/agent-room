@@ -1,7 +1,7 @@
 ---
 title: אינדקס
 tags: [agent-room, index]
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 ---
 
 # אינדקס — חדר סוכנים
@@ -34,6 +34,7 @@ last_updated: 2026-12-29
 - [[git-workflow]] — ענפים, commits, ‏PR, ‏rebase ושחרורים אוטומטיים (דף לימוד)
 - [[containers-vs-vms]] — מה זה container, ולמה על Mac צריך VM (`OrbStack`)
 - [[python-tooling-uv]] — ‏`uv`, ‏`ruff` ו-`pytest`, בהשוואה ל-Maven ו-JUnit
+- [[ci-github-actions]] — ‏CI: ‏jobs, ‏runners, ‏required checks ונעילה לפי SHA, בהשוואה ל-Jenkins
 - [[monorepo-and-branch-protection]] — מבנה ה-repo, הגנה על `main` וסריקת סודות
 
 ## סשנים
