@@ -54,7 +54,7 @@ last_updated: 2026-12-30
 **עיקרון:** מה שדטרמיניסטי לא נותנים למודל. לקיחת ticket, ‏push, פתיחת PR ועדכון Jira הם קוד רגיל עם טסטים.
 
 ## Reviewers ממודל אחר
-`bug-hunter` ו-`architect` רצים על `Gemini` (כי מודל שבודק את עצמו נוטה לפספס את אותן טעויות). הם רצים בטור כדי לחסוך במכסת ה-free tier: קודם `bug-hunter`, ורק אחרי שהוא מאשר נבדק אם `architect` נדרש לפי הנתיבים שהשתנו (`architect-scope`). שינויים רק בתיעוד או בטסטים מדלגים על `architect` (חוץ מקבצי החלטות, `CLAUDE.md`, `.claude/` ו-`package.json`), וכל ספק מחייב אותו לרוץ. כל review כולל סיכום קצר בעברית לבעל המוצר (`<div dir="rtl">`), והם משאירים `review` רגיל של GitHub (`APPROVED` או `CHANGES_REQUESTED`); אחרי 3 דחיות ה-PR מקבל `needs-human`.
+`bug-hunter` ו-`architect` רצים על `Gemini` (כי מודל שבודק את עצמו נוטה לפספס את אותן טעויות). הם רצים בטור כדי לחסוך במכסת ה-free tier: קודם `bug-hunter`, ורק אחרי שהוא מאשר נבדק אם `architect` נדרש לפי הנתיבים שהשתנו (`architect-scope`). שינויים רק בתיעוד, בטסטים או בקוד ה-frontend (`web/src`, כולל קוד שרת של `SvelteKit`) מדלגים על `architect` (חוץ מקבצי החלטות, `CLAUDE.md`, `.claude/` ו-`package.json`), וכל ספק מחייב אותו לרוץ. כל review כולל סיכום קצר בעברית לבעל המוצר (`<div dir="rtl">`), והם משאירים `review` רגיל של GitHub (`APPROVED` או `CHANGES_REQUESTED`); אחרי 3 דחיות ה-PR מקבל `needs-human`.
 
 ## Required checks כ-gates
 `auto-merge` ממזג רק כשכל ה-`required status checks` ירוקים: `lint`, ‏`test`, ‏`secrets`, ‏`path-guard`, ‏`bug-hunter`, ‏`architect`, ‏`tester` (ראו [[ci-github-actions]]). בלי הגדרה כזו אין gate. לכן לפני הפעלת `auto-merge` נבדק שכל השבעה מוגדרים כנדרשים, ואם לא, ה-PR נשאר פתוח.
