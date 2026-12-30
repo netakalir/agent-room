@@ -150,7 +150,8 @@ def test_moving_a_protected_file_is_caught_and_lockfiles_are_not_counted(tmp_pat
     commits = guard.read_commits(tmp_path, "main", "work")
 
     assert ".github/ci.yml" in commits[0].paths
-    assert guard.diff_size(tmp_path, "main", "work") == guard.DiffSize(2)
+    size = guard.diff_size(tmp_path, "main", "work")
+    assert (size.changed_lines, size.protected) == (2, (".github/ci.yml", "uv.lock"))
 
 
 def test_hiding_a_diff_with_gitattributes_is_caught(tmp_path: Path) -> None:
@@ -217,6 +218,54 @@ def test_merging_a_branch_other_than_main_is_rejected(tmp_path: Path) -> None:
     write_and_commit(tmp_path, "other", "docs/other.md")
     write_and_commit(tmp_path, "work", "docs/work.md")
     run_git(tmp_path, "merge", "--no-ff", "-m", "side", "other")
+
+    assert builder_verdict(tmp_path)
+
+
+def test_an_edit_carried_into_a_protected_path_by_a_merge_is_rejected(tmp_path: Path) -> None:
+    repo_with_branch(tmp_path)
+    source = tmp_path / "backend" / "src" / "x.py"
+    source.parent.mkdir(parents=True)
+    source.write_text("line\n" * 20)
+    commit_all(tmp_path)
+    run_git(tmp_path, "switch", "main")
+    run_git(tmp_path, "merge", "--ff-only", "work")
+    run_git(tmp_path, "switch", "work")
+    source.write_text("line\n" * 20 + "agent\n")
+    commit_all(tmp_path)
+    run_git(tmp_path, "switch", "main")
+    (tmp_path / "infra").mkdir()
+    run_git(tmp_path, "mv", "backend/src/x.py", "infra/x.py")
+    commit_all(tmp_path)
+    run_git(tmp_path, "switch", "work")
+    run_git(tmp_path, "merge", "--no-ff", "-m", "update", "main")
+
+    assert builder_verdict(tmp_path) == ["infra/x.py: protected path, only the owner may change it"]
+
+
+def test_a_hand_resolved_conflict_is_rejected(tmp_path: Path) -> None:
+    repo_with_branch(tmp_path)
+    write_and_commit(tmp_path, "work", "docs/same.md")
+    run_git(tmp_path, "switch", "main")
+    (tmp_path / "docs").mkdir(exist_ok=True)
+    (tmp_path / "docs" / "same.md").write_text("main\n")
+    commit_all(tmp_path)
+    run_git(tmp_path, "switch", "work")
+    with pytest.raises(subprocess.CalledProcessError):
+        run_git(tmp_path, "merge", "main")
+    (tmp_path / "docs" / "same.md").write_text("resolved\n")
+    commit_all(tmp_path)
+
+    assert builder_verdict(tmp_path)
+
+
+def test_an_octopus_merge_is_rejected(tmp_path: Path) -> None:
+    repo_behind_main(tmp_path)
+    run_git(tmp_path, "switch", "-c", "other", "work")
+    write_and_commit(tmp_path, "other", "docs/other.md")
+    run_git(tmp_path, "switch", "work")
+    write_and_commit(tmp_path, "work", "docs/more.md")
+    run_git(tmp_path, "merge", "--no-ff", "-m", "octopus", "main", "other")
 
     assert builder_verdict(tmp_path)
 
