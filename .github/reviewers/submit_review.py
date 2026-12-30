@@ -102,15 +102,18 @@ def format_review_body(
     summary: str,
     findings: list[dict[str, Any]],
     overridden: bool,
-    summary_he: str = MISSING_SUMMARY_HE,
+    summary_he: str,
 ) -> str:
-    he_text = summary_he.strip() if summary_he.strip() else MISSING_SUMMARY_HE
     lines = [
         f"## {reviewer_name} review: `{verdict}`",
         "",
         "### סיכום לבעל המוצר",
         "",
-        he_text,
+        '<div dir="rtl">',
+        "",
+        summary_he,
+        "",
+        "</div>",
         "",
         summary,
     ]

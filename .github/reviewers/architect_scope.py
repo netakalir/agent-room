@@ -11,10 +11,13 @@ SAFE_PREFIXES = (
 )
 EXCLUDED_EXACT = {"docs/wiki/CLAUDE.md"}
 EXCLUDED_PREFIXES = ("docs/wiki/decisions/",)
+UNSAFE_SEGMENTS = {"CLAUDE.md", ".claude", "package.json"}
 
 
 def normalize_path(raw: str) -> str | None:
-    cleaned = raw.strip().removeprefix("./")
+    if raw != raw.strip():
+        return None
+    cleaned = raw.removeprefix("./")
     if not cleaned:
         return None
     if cleaned.startswith("/") or "\\" in cleaned:
@@ -29,6 +32,8 @@ def is_safe_path(raw: str) -> bool:
     path = normalize_path(raw)
     if path is None:
         return False
+    if any(part in UNSAFE_SEGMENTS for part in path.split("/")):
+        return False
     if path in EXCLUDED_EXACT or any(path.startswith(prefix) for prefix in EXCLUDED_PREFIXES):
         return False
     if path in SAFE_EXACT:
@@ -37,19 +42,17 @@ def is_safe_path(raw: str) -> bool:
 
 
 def is_architect_required(paths: list[str]) -> bool:
-    non_empty = [line for line in paths if line.strip()]
+    non_empty = [path for path in paths if path != ""]
     if not non_empty:
         return True
     return not all(is_safe_path(path) for path in non_empty)
 
 
 def main() -> int:
-    if len(sys.argv) == 2:
-        raw_text = Path(sys.argv[1]).read_text(encoding="utf-8")
-    else:
-        raw_text = sys.stdin.read()
+    raw_bytes = Path(sys.argv[1]).read_bytes() if len(sys.argv) == 2 else sys.stdin.buffer.read()
 
-    required = is_architect_required(raw_text.splitlines())
+    raw_text = raw_bytes.decode("utf-8", "surrogateescape")
+    required = is_architect_required(raw_text.split("\0"))
     value = "true" if required else "false"
     print(f"required={value}")
 

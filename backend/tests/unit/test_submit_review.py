@@ -118,6 +118,7 @@ def test_format_review_body_includes_findings_and_override_note() -> None:
         "Found one bug.",
         [make_finding(severity="major", file_path="a.py", line=3, title="Bug", detail="Fix it.")],
         overridden=True,
+        summary_he=sr.MISSING_SUMMARY_HE,
     )
     assert "## bug-hunter review: `CHANGES_REQUESTED`" in body
     assert "downgraded from `APPROVED`" in body
@@ -125,7 +126,14 @@ def test_format_review_body_includes_findings_and_override_note() -> None:
 
 
 def test_format_review_body_without_findings() -> None:
-    body = sr.format_review_body("architect", "APPROVED", "Clean.", [], overridden=False)
+    body = sr.format_review_body(
+        "architect",
+        "APPROVED",
+        "Clean.",
+        [],
+        overridden=False,
+        summary_he=sr.MISSING_SUMMARY_HE,
+    )
     assert "No findings." in body
 
 
@@ -257,15 +265,17 @@ def test_extract_summary_he_handles_value_and_missing() -> None:
 
 
 def test_format_review_body_places_summary_he_at_top() -> None:
+    he_summary = "סיכום בעברית לבעל המוצר."
     body = sr.format_review_body(
         "bug-hunter",
         "APPROVED",
         "English summary.",
         [],
         overridden=False,
-        summary_he="סיכום בעברית לבעל המוצר.",
+        summary_he=he_summary,
     )
-    assert body.index("סיכום בעברית לבעל המוצר.") < body.index("English summary.")
+    assert f'<div dir="rtl">\n\n{he_summary}\n\n</div>' in body
+    assert body.index(he_summary) < body.index("English summary.")
 
 
 def test_main_posts_review_with_fallback_when_summary_he_missing(
