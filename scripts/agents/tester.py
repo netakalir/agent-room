@@ -72,6 +72,10 @@ def publish(
     scratch: Path,
 ) -> None:
     result = pipeline.unpack(packed)
+    current = tools.gh("api", f"repos/{target.repository}/pulls/{pr}", "--jq", ".head.sha")
+    if current != target.base:
+        print("tester: the pull request moved on, a newer run covers it")
+        return
     if result.blocked:
         raise pipeline.PipelineError(result.blocked)
     if findings:

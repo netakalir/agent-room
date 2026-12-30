@@ -44,10 +44,13 @@ def test_selection(overrides: dict, commits: list, verdict: str) -> None:
 
 
 class Gh:
-    def __init__(self) -> None:
+    def __init__(self, head: str = "abc") -> None:
         self.calls: list[tuple[str, ...]] = []
+        self.head = head
 
     def __call__(self, *args: str) -> str:
+        if args[-1] == ".head.sha":
+            return self.head
         self.calls.append(args)
         return ""
 
@@ -117,7 +120,7 @@ def test_real_commits_are_guarded_then_sent_to_the_api(tmp_path: Path, monkeypat
     git("commit", "-m", "test(api): add a")
     (agent / ".agent-output").mkdir()
     packed = tester.pipeline.pack(git, agent, base)
-    gh = Gh()
+    gh = Gh(base)
     tools = tester.pipeline.Tools(
         git=tester.pipeline.command("git", cwd=publisher), gh=gh, jira=Gh()
     )
@@ -134,3 +137,9 @@ def test_real_commits_are_guarded_then_sent_to_the_api(tmp_path: Path, monkeypat
 
     assert gh.calls == [("api", "graphql", "--input", str(tmp_path / "commit.json"))]
     assert "backend/tests/test_a.py" in (tmp_path / "commit.json").read_text()
+
+
+def test_a_run_on_an_outdated_head_changes_nothing(tmp_path: Path) -> None:
+    gh = Gh(head="newer")
+    publish(tmp_path, gh, blank(), "the source is wrong")
+    assert gh.calls == []
