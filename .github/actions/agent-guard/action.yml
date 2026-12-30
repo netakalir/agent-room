@@ -1,0 +1,24 @@
+name: agent-guard
+description: Stops an agent workflow unless agents are enabled and the actor is trusted
+
+inputs:
+  agents-enabled:
+    description: Value of vars.AGENTS_ENABLED
+    required: true
+  agent-actors:
+    description: Value of vars.AGENT_ACTORS, comma separated logins
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check kill switch, actor and fork
+      shell: bash
+      env:
+        AGENTS_ENABLED: ${{ inputs.agents-enabled }}
+        AGENT_ACTORS: ${{ inputs.agent-actors }}
+        ACTOR: ${{ github.actor }}
+        REPOSITORY: ${{ github.repository }}
+        IS_PULL_REQUEST: ${{ github.event.pull_request != null }}
+        HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+      run: bash "$GITHUB_ACTION_PATH/guard.sh"

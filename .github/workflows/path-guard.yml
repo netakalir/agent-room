@@ -1,0 +1,58 @@
+name: path-guard
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: path-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  path-guard:
+    name: path-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check changed paths and diff size
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$AUTHOR" == *"[bot]" && "$BASE_REF" != "$DEFAULT_BRANCH" ]]; then
+            echo "::error::agent pull requests must target $DEFAULT_BRANCH"
+            exit 1
+          fi
+          if ! git show "refs/remotes/origin/$DEFAULT_BRANCH:scripts/agents/path_guard.py" > "$RUNNER_TEMP/path_guard.py"; then
+            if [[ "$AUTHOR" == *"[bot]" ]]; then
+              echo "::error::path-guard is missing on the default branch"
+              exit 1
+            fi
+            echo "path-guard is not on the default branch yet, human pull request passes"
+            exit 0
+          fi
+          gh api --paginate "repos/$REPOSITORY/pulls/$PR/commits" --jq '.[]
+            | select(.commit.verification.verified
+              and .author.login == "agent-room-tester[bot]"
+              and .committer.login == "web-flow")
+            | .sha' > "$RUNNER_TEMP/tester-shas"
+          BASE="$BASE_SHA"
+          if [[ "$AUTHOR" == *"[bot]" ]]; then
+            BASE="refs/remotes/origin/$DEFAULT_BRANCH"
+          fi
+          python3 -I "$RUNNER_TEMP/path_guard.py" --author "$AUTHOR" --base "$BASE" --head "$HEAD_SHA" \
+            --tester-shas "$RUNNER_TEMP/tester-shas"

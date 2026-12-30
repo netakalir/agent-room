@@ -19,3 +19,5 @@ CLAUDE.local.md
 *.pem
 *.key
 credentials*.json
+.agent-output/
+.claude-pr/
