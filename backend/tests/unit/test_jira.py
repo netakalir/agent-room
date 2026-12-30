@@ -221,3 +221,17 @@ def test_rendered_issue_includes_description_and_comments() -> None:
     assert "Labels: ui" in text
     assert "do this" in text
     assert "## Comment by N\nnote" in text
+
+
+def test_appending_keeps_the_existing_description_nodes() -> None:
+    link = {"type": "inlineCard", "attrs": {"url": "https://example.com"}}
+    existing = {"type": "doc", "version": 1, "content": [link]}
+    ticket = issue("AR-1")
+    ticket["fields"]["description"] = existing
+    fake = FakeJira(ticket)
+
+    client(fake).append_description("AR-1", "more")
+
+    content = fake.writes()[0][2]["fields"]["description"]["content"]
+    assert content[0] == link
+    assert len(content) == 2
