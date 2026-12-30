@@ -174,6 +174,53 @@ def test_exit_code_reflects_the_verdict(tmp_path: Path, file: str, status: int) 
     assert guard.main([*shared, "--role", "planner", "--size-base", "main"]) == status
 
 
+def write_and_commit(repo: Path, branch: str, path: str) -> None:
+    run_git(repo, "switch", branch)
+    file = repo / path
+    file.parent.mkdir(exist_ok=True)
+    file.write_text("x\n")
+    commit_all(repo)
+
+
+def repo_behind_main(path: Path) -> Path:
+    repo_with_branch(path)
+    write_and_commit(path, "work", "docs/work.md")
+    write_and_commit(path, "main", ".github/new.yml")
+    run_git(path, "switch", "work")
+    return path
+
+
+def builder_verdict(repo: Path) -> list[str]:
+    commits = guard.read_commits(repo, "main", "work")
+    return guard.violations(commits, BUILDER, guard.diff_size(repo, "main", "work"))
+
+
+def test_updating_a_branch_from_main_is_allowed(tmp_path: Path) -> None:
+    repo_behind_main(tmp_path)
+    run_git(tmp_path, "merge", "--no-ff", "-m", "update", "main")
+
+    assert builder_verdict(tmp_path) == []
+
+
+def test_a_merge_from_main_with_extra_changes_is_rejected(tmp_path: Path) -> None:
+    repo_behind_main(tmp_path)
+    run_git(tmp_path, "merge", "--no-ff", "--no-commit", "main")
+    (tmp_path / ".github" / "ci.yml").write_text("name: changed\n")
+    commit_all(tmp_path)
+
+    assert builder_verdict(tmp_path)
+
+
+def test_merging_a_branch_other_than_main_is_rejected(tmp_path: Path) -> None:
+    repo_with_branch(tmp_path)
+    run_git(tmp_path, "switch", "-c", "other")
+    write_and_commit(tmp_path, "other", "docs/other.md")
+    write_and_commit(tmp_path, "work", "docs/work.md")
+    run_git(tmp_path, "merge", "--no-ff", "-m", "side", "other")
+
+    assert builder_verdict(tmp_path)
+
+
 def test_signed_tester_shas_are_read_from_a_file(tmp_path: Path) -> None:
     repo = repo_with_branch(tmp_path / "repo")
     (repo / "backend" / "tests").mkdir(parents=True)
