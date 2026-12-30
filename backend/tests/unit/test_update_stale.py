@@ -8,6 +8,11 @@ stale = load_script("scripts/agents/update_stale.py")
 
 BUILDER = "agent-room-builder[bot]"
 ACTORS = f"netakalir, {BUILDER}"
+REVIEWER = "agent-room-bug-hunter[bot]"
+
+
+def review(state: str, commit: str = "sha1", author: str = REVIEWER) -> dict:
+    return {"state": state, "commit_id": commit, "user": {"login": author}}
 
 
 def pull(number: int, author: str = BUILDER, auto: bool = True, labels: tuple = ()) -> dict:
@@ -82,11 +87,34 @@ def test_the_label_is_removed_once_the_branch_updates() -> None:
     ],
 )
 def test_a_rejected_head_is_left_for_the_fix_round(state: str, commit: str, updated: bool) -> None:
-    gh = Fake([pull(1)], reviews=[{"state": state, "commit_id": commit}])
+    gh = Fake([pull(1)], reviews=[review(state, commit)])
 
     stale.update_all(gh, "o/r", ACTORS)
 
     assert bool(gh.calls) is updated
+
+
+@pytest.mark.parametrize(
+    "reviews",
+    [
+        [review("CHANGES_REQUESTED", author="outsider")],
+        [review("CHANGES_REQUESTED"), review("APPROVED")],
+    ],
+)
+def test_only_the_latest_verdict_of_a_reviewer_counts(reviews: list) -> None:
+    gh = Fake([pull(1)], reviews=reviews)
+
+    stale.update_all(gh, "o/r", ACTORS)
+
+    assert gh.paths() == ["repos/o/r/pulls/1/update-branch"]
+
+
+def test_a_comment_does_not_withdraw_a_rejection() -> None:
+    gh = Fake([pull(1)], reviews=[review("CHANGES_REQUESTED"), review("COMMENTED")])
+
+    stale.update_all(gh, "o/r", ACTORS)
+
+    assert gh.calls == []
 
 
 def test_a_pull_request_waiting_for_a_human_is_not_updated() -> None:

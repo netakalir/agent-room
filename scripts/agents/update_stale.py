@@ -10,8 +10,10 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 pipeline = importlib.import_module("pipeline")
+review_feedback = importlib.import_module("review_feedback")
 
 CONFLICT_LABEL = "merge-conflict"
+VERDICTS = ("APPROVED", "CHANGES_REQUESTED")
 CONFLICT_ERROR = "merge conflict"
 CURRENT_ERRORS = ("no new commits on the base branch", "expected head sha")
 CONFLICT_COMMENT = (
@@ -45,11 +47,15 @@ def is_labelled(pull: Record, name: str = CONFLICT_LABEL) -> bool:
 def is_rejected(gh: pipeline.Run, repository: str, pull: Record) -> bool:
     path = f"repos/{repository}/pulls/{pull['number']}/reviews"
     pages = json.loads(gh("api", "--paginate", "--slurp", path))
-    return any(
-        review["state"] == "CHANGES_REQUESTED" and review["commit_id"] == pull["head"]["sha"]
+    verdicts = {
+        review["user"]["login"]: review["state"]
         for page in pages
         for review in page
-    )
+        if (review.get("user") or {}).get("login") in review_feedback.REVIEWERS
+        and review["commit_id"] == pull["head"]["sha"]
+        and review["state"] in VERDICTS
+    }
+    return "CHANGES_REQUESTED" in verdicts.values()
 
 
 def report_conflict(gh: pipeline.Run, repository: str, pull: Record) -> None:
