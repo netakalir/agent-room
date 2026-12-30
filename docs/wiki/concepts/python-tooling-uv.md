@@ -15,7 +15,7 @@ last_updated: 2026-12-29
 | `pyproject.toml` | `pom.xml` | הגדרת החבילה, התלויות וההגדרות של הכלים |
 | `uv.lock` | ל-Maven אין מקבילה. הכי קרוב: lockfile של Gradle, או `package-lock.json` ב-React | הגרסה המדויקת של כל תלות, **כולל התלויות של התלויות**, עם hash. כולם מקבלים בדיוק אותו דבר |
 | `.python-version` | `maven.compiler.release` | גרסת השפה (כאן 3.12) |
-| `uv sync` | `mvn dependency:resolve` | מוריד את כל התלויות לפי ה-lock ומתקין אותן ב-`.venv` (לא בונה את הפרויקט, בניגוד ל-`mvn install`) |
+| `uv sync` | `mvn dependency:resolve` | מתקין ב-`.venv` את כל התלויות לפי ה-lock, וגם את הפרויקט עצמו במצב editable (שינויים בקוד נראים מיד). לא אורז ולא מריץ בדיקות, בניגוד ל-`mvn install` |
 | `uv run pytest` | `mvn test` | מריץ את הבדיקות |
 | `uv add --dev X` | `<scope>test</scope>` | תלות שנדרשת רק בפיתוח, לא ב-production |
 | `ruff check` | Checkstyle / SpotBugs | מוצא בעיות בקוד |
