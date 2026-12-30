@@ -274,6 +274,13 @@ class Jira:
             raise JiraError("nothing to update")
         self.call("PUT", self.issue_path(key), {"fields": fields})
 
+    def append_description(self, key: str, markdown: str) -> None:
+        current = self.get(key)["fields"].get("description")
+        document = current or {"type": "doc", "version": 1, "content": []}
+        self.ensure_agents_may_touch(key)
+        document["content"] = [*document["content"], *to_adf(markdown)["content"]]
+        self.call("PUT", self.issue_path(key), {"fields": {"description": document}})
+
     def board_id(self) -> int:
         query = {"projectKeyOrId": self.project}
         boards = self.call("GET", "/rest/agile/1.0/board", query=query)["values"]
