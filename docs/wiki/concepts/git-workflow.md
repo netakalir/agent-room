@@ -2,7 +2,7 @@
 title: "Git בפרויקט: ענפים, commits, PR ושחרורים"
 tags: [concept, git, workflow]
 sources: [repo-template/CLAUDE.md]
-last_updated: 2026-12-28
+last_updated: 2026-12-30
 ---
 
 # Git בפרויקט: ענפים, commits, PR ושחרורים
@@ -94,25 +94,27 @@ Claude מסיים ← code-reviewer ← senior-reviewer ← push + PR ← אתה
 
 ---
 
-## 5. Rebase מול Merge: למה ההיסטוריה ישרה
+## 5. Merge מול Rebase: איך ענף נכנס ל-`main`
 
-יש שתי דרכים להכניס ענף ל-`main`:
+יש שתי דרכים עיקריות להכניס ענף ל-`main`:
 
-**Merge commit** יוצר "קשר" בהיסטוריה:
+**Merge commit**, השיטה בפרויקט, יוצר "קשר" בהיסטוריה:
 ```
-●──●──●──────●   ← commit מיזוג מיותר
+●──●──●──────●   ← merge commit
     \       /
      ●──●──●
 ```
 
-**Rebase and merge**, השיטה שבחרנו, "מעביר" את ה-commits של הענף לסוף `main`:
+**Rebase and merge** "מעביר" את ה-commits של הענף לסוף `main`:
 ```
 ●──●──●──●──●──●   ← קו ישר
 ```
 
-**למה זה טוב:** ‏`git log` נקרא כמו סיפור. כל commit עומד בפני עצמו, וקל למצוא מתי ולמה משהו השתנה (`git bisect`, ‏`git blame`).
+**למה merge commit:** ה-commits נכנסים ל-`main` בדיוק כפי שנבדקו, עם אותו `SHA`, וענף שנבנה על ענף אחר לא צריך `rebase` אחרי כל מיזוג. `Rebase and merge` ו-`Squash` כבויים ב-GitHub.
 
-**המחיר:** לפני PR צריך לעדכן את הענף: ‏`git rebase origin/main`. אם `main` התקדם בינתיים, ייתכנו קונפליקטים שצריך לפתור.
+**המחיר:** ההיסטוריה לא ישרה, ו-`git log --graph` מראה את ההתפצלויות.
+
+**ענף מעודכן:** `main` מקבל רק ענף שמכיל את כל מה שכבר יש בו. לענף עם PR פתוח עושים `git merge origin/main` (או הכפתור `Update branch`).
 
 ---
 
@@ -142,7 +144,8 @@ Claude מסיים ← code-reviewer ← senior-reviewer ← push + PR ← אתה
 | `git status` | מה השתנה עכשיו |
 | `git log --oneline --graph` | ההיסטוריה כתרשים |
 | `git switch -c feat/AR-12-x` | פתיחת ענף חדש ומעבר אליו |
-| `git fetch && git rebase origin/main` | עדכון הענף מול `main` |
+| `git fetch && git rebase origin/main` | עדכון הענף מול `main` לפני פתיחת PR |
+| `git fetch && git merge origin/main` | עדכון ענף שכבר יש לו PR פתוח |
 | `git push --force-with-lease` | push אחרי rebase. בטוח יותר מ-`--force` |
 | `git blame file.py` | מי שינה כל שורה, ובאיזה commit |
 | `git tag` | רשימת הגרסאות |
@@ -152,7 +155,7 @@ Claude מסיים ← code-reviewer ← senior-reviewer ← push + PR ← אתה
 ## 8. שאלות לבדיקה עצמית
 1. למה אסור לעבוד ישירות על `main`?
 2. מה ההבדל בין `feat/` ל-`bugfix/`, ואיך הוא משפיע על מספר הגרסה?
-3. למה `Rebase and merge` ולא merge commit רגיל?
+3. למה merge commit ולא `Rebase and merge`?
 4. מה יקרה לגרסה הבאה אם commit ייכתב `feat!: ...`?
 5. למה `--force-with-lease` בטוח יותר מ-`--force`?
 
