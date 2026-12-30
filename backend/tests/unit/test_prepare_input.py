@@ -31,6 +31,14 @@ def test_find_long_lines_reports_nearest_diff_git_file(tmp_path: Path) -> None:
     assert pi.find_long_lines(diff_path) == [(4, "src/bad.py")]
 
 
+def test_extract_diff_file_handles_space_b_slash_and_quoted_hebrew() -> None:
+    space_b_line = "diff --git a/dir b/file.py b/dir b/file.py"
+    assert pi._extract_diff_file(space_b_line) == "dir b/file.py"
+
+    hebrew_line = 'diff --git "a/docs/\\327\\220.md" "b/docs/\\327\\220.md"'
+    assert pi._extract_diff_file(hebrew_line) == "docs/א.md"
+
+
 def test_find_long_lines_allows_lines_within_limit(tmp_path: Path) -> None:
     diff_path = tmp_path / "pr.diff"
     diff_path.write_bytes(("a" * 1900 + "\n" + "b" * 100 + "\r\n" + "😀" * 950).encode("utf-8"))
@@ -118,6 +126,21 @@ def test_build_input_creates_parts_removes_unsplit_and_writes_manifest(
         "title": "AR-49: Gemini reviewers",
         "parts": parts,
     }
+
+
+def test_build_input_exits_when_total_size_exceeds_limit(tmp_path: Path) -> None:
+    diff_text = "diff --git a/big.py b/big.py\n" + "\n".join("+" + "x" * 100 for _ in range(2000))
+    (tmp_path / "pr.diff").write_text(diff_text, encoding="utf-8")
+    (tmp_path / "commits.txt").write_text("short\n", encoding="utf-8")
+
+    with pytest.raises(SystemExit, match="200000-byte limit"):
+        pi.build_input(
+            input_dir=tmp_path,
+            pr_number="49",
+            pr_branch="chore/AR-49-gemini-reviewers",
+            pr_title="AR-49: Gemini reviewers",
+            pr_body="ok",
+        )
 
 
 def test_build_input_exits_with_filename_on_long_diff_line(tmp_path: Path) -> None:

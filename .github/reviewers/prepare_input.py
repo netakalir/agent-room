@@ -6,7 +6,21 @@ from pathlib import Path
 MAX_LINE_UNITS = 1900
 MAX_PART_LINES = 1800
 MAX_PART_BYTES = 50_000
+MAX_TOTAL_BYTES = 200_000
 LINE_SPLIT_RE = re.compile(r"\r?\n")
+GIT_QUOTED_PAIR_RE = re.compile(r'\A"(?:\\.|[^"\\])*" "(?:\\.|[^"\\])*"\Z')
+GIT_ESCAPE_RE = re.compile(r"\\([0-7]{3}|[abfnrtv\\\"])")
+GIT_SIMPLE_ESCAPES = {
+    "a": b"\a",
+    "b": b"\b",
+    "f": b"\f",
+    "n": b"\n",
+    "r": b"\r",
+    "t": b"\t",
+    "v": b"\v",
+    "\\": b"\\",
+    '"': b'"',
+}
 
 
 def utf16_units(text: str) -> int:
@@ -50,10 +64,39 @@ def fold_text(text: str, max_units: int = MAX_LINE_UNITS) -> str:
     return "\n".join(folded_lines)
 
 
+def _unquote_git_path(token: str) -> str:
+    inner = token[1:-1]
+    raw = bytearray()
+    pos = 0
+    for match in GIT_ESCAPE_RE.finditer(inner):
+        raw.extend(inner[pos : match.start()].encode("utf-8"))
+        esc = match.group(1)
+        if len(esc) == 3:
+            raw.append(int(esc, 8))
+        else:
+            raw.extend(GIT_SIMPLE_ESCAPES[esc])
+        pos = match.end()
+    raw.extend(inner[pos:].encode("utf-8"))
+    return raw.decode("utf-8", "replace")
+
+
 def _extract_diff_file(line: str) -> str:
-    if " b/" in line:
-        return line.split(" b/", 1)[1]
-    return line.removeprefix("diff --git ").strip() or "<unknown>"
+    rest = line.removeprefix("diff --git ").strip()
+    if GIT_QUOTED_PAIR_RE.match(rest):
+        tokens = re.findall(r'"(?:\\.|[^"\\])*"', rest)
+        decoded = _unquote_git_path(tokens[1])
+        return decoded.removeprefix("b/")
+
+    if rest.startswith("a/"):
+        body = rest[2:]
+        if len(body) >= 3 and (len(body) - 3) % 2 == 0:
+            half = (len(body) - 3) // 2
+            if body[half : half + 3] == " b/" and body[:half] == body[half + 3 :]:
+                return body[half + 3 :]
+
+    if " b/" in rest:
+        return rest.rsplit(" b/", 1)[1]
+    return rest or "<unknown>"
 
 
 def find_long_lines(
@@ -123,6 +166,7 @@ def build_input(
     max_units: int = MAX_LINE_UNITS,
     max_part_lines: int = MAX_PART_LINES,
     max_part_bytes: int = MAX_PART_BYTES,
+    max_total_bytes: int = MAX_TOTAL_BYTES,
 ) -> dict[str, list[str]]:
     diff_path = input_dir / "pr.diff"
     too_long = find_long_lines(diff_path, max_units)
@@ -134,12 +178,22 @@ def build_input(
         )
 
     diff_text = diff_path.read_bytes().decode("utf-8", "replace")
-    diff_parts = _write_parts(input_dir, "pr.diff", diff_text, max_part_lines, max_part_bytes)
-    diff_path.unlink()
-
     commits_path = input_dir / "commits.txt"
     commits_text = commits_path.read_bytes().decode("utf-8", "replace")
     commits_folded = fold_text(commits_text, max_units)
+    body_folded = fold_text(pr_body, max_units)
+
+    total_bytes = utf8_bytes(diff_text) + utf8_bytes(commits_folded) + utf8_bytes(body_folded)
+    if total_bytes > max_total_bytes:
+        raise SystemExit(
+            f"Total review input size is {total_bytes} bytes, exceeding the "
+            f"{max_total_bytes}-byte limit; failing closed so earlier rules and "
+            "diff parts are not collapsed from context."
+        )
+
+    diff_parts = _write_parts(input_dir, "pr.diff", diff_text, max_part_lines, max_part_bytes)
+    diff_path.unlink()
+
     commits_parts = _write_parts(
         input_dir,
         "commits.txt",
@@ -149,7 +203,6 @@ def build_input(
     )
     commits_path.unlink()
 
-    body_folded = fold_text(pr_body, max_units)
     body_parts = _write_parts(
         input_dir,
         "pr_body.md",
@@ -177,12 +230,10 @@ def build_input(
 
 
 def _read_pr_body() -> str:
-    event_path = os.environ.get("GITHUB_EVENT_PATH")
-    if event_path:
-        event = json.loads(Path(event_path).read_text(encoding="utf-8"))
-        pull_request = event.get("pull_request") or {}
-        return str(pull_request.get("body") or "")
-    return os.environ.get("PR_BODY", "")
+    event_path = os.environ["GITHUB_EVENT_PATH"]
+    event = json.loads(Path(event_path).read_text(encoding="utf-8"))
+    pull_request = event.get("pull_request") or {}
+    return str(pull_request.get("body") or "")
 
 
 def main() -> int:
