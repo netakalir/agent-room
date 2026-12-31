@@ -1,7 +1,7 @@
 ---
 title: "ADR 0007: צוות סוכנים אוטונומי"
 tags: [agent-room, adr, agents, automation]
-last_updated: 2026-12-29
+last_updated: 2026-12-31
 status: accepted
 ---
 
@@ -48,6 +48,7 @@ status: accepted
 
 ## Reviewers ממודל אחר
 - `bug-hunter` ו-`architect` רצים כשני workflows של `google-github-actions/run-gemini-cli`, עם API key מ-AI Studio (free tier). ה-job נכשל כשהפסק הוא `REQUEST_CHANGES`.
+- **תקלות (AR-55):** לכל סוקר מודל ראשי משלו ומודל חלופי משותף, עם מגבלת זמן לכל ניסיון. עוברים לחלופי רק בתקלה טכנית; `CHANGES_REQUESTED` הוא תשובה תקינה. אם שני הניסיונות נכשלים ה-`check` אדום, וכל review מציין איזה מודל ביצע אותו.
 - **נדחו:** Copilot code review (לא כלול ב-Copilot Free, ומשאיר רק Comment); Gemini Code Assist App (הערות בלבד, לא gate); CodeRabbit (לא נחוץ כרגע); מודל open-weights נוסף (לא נחוץ).
 
 ## Triggers ותיאום
