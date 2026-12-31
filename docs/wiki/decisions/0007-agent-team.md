@@ -1,7 +1,7 @@
 ---
 title: "ADR 0007: צוות סוכנים אוטונומי"
 tags: [agent-room, adr, agents, automation]
-last_updated: 2026-12-29
+last_updated: 2026-12-31
 status: accepted
 ---
 
@@ -48,6 +48,8 @@ status: accepted
 
 ## Reviewers ממודל אחר
 - `bug-hunter` ו-`architect` רצים כשני workflows של `google-github-actions/run-gemini-cli`, עם API key מ-AI Studio (free tier). ה-job נכשל כשהפסק הוא `REQUEST_CHANGES`.
+- **תקלות (AR-55):** לכל סוקר מודל ראשי משלו ומודל חלופי משותף, עם מגבלת זמן לכל ניסיון. עוברים לחלופי רק בתקלה טכנית; `CHANGES_REQUESTED` הוא תשובה תקינה. אם שני הניסיונות נכשלים ה-`check` אדום, וכל review מציין איזה מודל ביצע אותו. מספר הסבבים בסקירה מוגבל ל-15 (במקום 40), כי המכסה החינמית נספרת לפי בקשות (למודל חזק: `5` בדקה ו-`20` ביום). סבב אחד יכול לשלוח כמה בקשות בגלל ניסיונות חוזרים, ולכן `general.maxAttempts` מוגבל ל-3. המודלים: `gemini-helium` ל-`bug-hunter`, `gemini-4-hydrogen` ל-`architect`, ו-`gemini-3.8-flash` כחלופי.
+- **מספר בקשות:** לפי קוד ה-`CLI` בגרסה `0.74.1`, פלט של ריצה מוצלחת כולל `totalRequests` לכל מודל, ופלט של כישלון לא כולל נתונים. עוד לא אומת בריצה חיה.
 - **נדחו:** Copilot code review (לא כלול ב-Copilot Free, ומשאיר רק Comment); Gemini Code Assist App (הערות בלבד, לא gate); CodeRabbit (לא נחוץ כרגע); מודל open-weights נוסף (לא נחוץ).
 
 ## Triggers ותיאום

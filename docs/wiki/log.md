@@ -1,7 +1,7 @@
 ---
 title: יומן
 tags: [agent-room, log]
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 ---
 
 # יומן פעולות
@@ -37,3 +37,6 @@ last_updated: 2026-12-30
 - **repo** — AR-12 מוזג (PR 4). ענפים ב-GitHub לא נמחקים יותר אחרי merge. נפתחו AR-45 (‏`release-please`) ו-AR-46 (בדיקת imports בין `api` ל-`worker`)
 - **ci** — AR-15: ‏`ci.yml` עם `lint`, ‏`test` ו-`secrets`, ‏actions נעולים לפי SHA. נוסף [[ci-github-actions]]
 - **agents** — AR-43: נבנתה תשתית צוות הסוכנים ב-PRs נפרדים (AR-48, ‏AR-50 עד AR-54). אף סוכן עוד לא רץ. נוספו [[agent-team]] ו-[[2026-12-30]]
+
+## 2026-12-31
+- **agents** — AR-55: לסוקרי `Gemini` נוספו מגבלת זמן, מודל חלופי, רישום ושם המודל בגוף הסקירה. נפתחו AR-56 עד AR-58; הוחלט שאישור בעלים יידרש רק לנושאים רגישים ([[0007-agent-team]], [[agent-team]])
