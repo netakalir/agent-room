@@ -118,6 +118,7 @@ def test_format_review_body_includes_findings_and_override_note() -> None:
         "Found one bug.",
         [make_finding(severity="major", file_path="a.py", line=3, title="Bug", detail="Fix it.")],
         overridden=True,
+        summary_he=sr.MISSING_SUMMARY_HE,
     )
     assert "## bug-hunter review: `CHANGES_REQUESTED`" in body
     assert "downgraded from `APPROVED`" in body
@@ -125,7 +126,14 @@ def test_format_review_body_includes_findings_and_override_note() -> None:
 
 
 def test_format_review_body_without_findings() -> None:
-    body = sr.format_review_body("architect", "APPROVED", "Clean.", [], overridden=False)
+    body = sr.format_review_body(
+        "architect",
+        "APPROVED",
+        "Clean.",
+        [],
+        overridden=False,
+        summary_he=sr.MISSING_SUMMARY_HE,
+    )
     assert "No findings." in body
 
 
@@ -247,3 +255,38 @@ def test_main_labels_before_posting_on_third_rejection(monkeypatch: pytest.Monke
     monkeypatch.setattr(sr, "count_previous_rejections", lambda *_a: 2)
     assert sr.main() == 1
     assert order == ["label", "post"]
+
+
+def test_extract_summary_he_handles_value_and_missing() -> None:
+    assert sr.extract_summary_he({"summary_he": "  השתנה מסך ההגדרות.  "}) == "השתנה מסך ההגדרות."
+    assert sr.extract_summary_he({}) == sr.MISSING_SUMMARY_HE
+    assert sr.extract_summary_he({"summary_he": "   "}) == sr.MISSING_SUMMARY_HE
+    assert sr.extract_summary_he({"summary_he": None}) == sr.MISSING_SUMMARY_HE
+
+
+def test_format_review_body_places_summary_he_at_top() -> None:
+    he_summary = "סיכום בעברית לבעל המוצר."
+    body = sr.format_review_body(
+        "bug-hunter",
+        "APPROVED",
+        "English summary.",
+        [],
+        overridden=False,
+        summary_he=he_summary,
+    )
+    assert f'<div dir="rtl">\n\n{he_summary}\n\n</div>' in body
+    assert body.index(he_summary) < body.index("English summary.")
+
+
+def test_main_posts_review_with_fallback_when_summary_he_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set_env(monkeypatch, json.dumps({"verdict": "APPROVED", "summary": "Good.", "findings": []}))
+    bodies: list[str] = []
+
+    monkeypatch.setattr(sr, "count_previous_rejections", lambda *_a: 0)
+    monkeypatch.setattr(sr, "post_review", lambda _r, _p, _s, _v, body: bodies.append(body))
+
+    assert sr.main() == 0
+    assert len(bodies) == 1
+    assert sr.MISSING_SUMMARY_HE in bodies[0]

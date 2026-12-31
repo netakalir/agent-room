@@ -10,6 +10,7 @@ VALID_SEVERITIES = {"blocker", "major", "minor"}
 BLOCKING_SEVERITIES = {"blocker", "major"}
 NEEDS_HUMAN_LABEL = "needs-human"
 ROUND_LIMIT = 3
+MISSING_SUMMARY_HE = "לא צורף סיכום בעברית."
 FENCED_JSON_RE = re.compile(r"\A```(?:json)?\s*\n(.*?)\n```\Z", re.DOTALL)
 
 
@@ -30,6 +31,13 @@ def extract_json_object(raw_text: str) -> dict[str, Any]:
         raise TypeError("Reviewer output JSON must be an object")
 
     return parsed
+
+
+def extract_summary_he(payload: dict[str, Any]) -> str:
+    value = payload.get("summary_he")
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return MISSING_SUMMARY_HE
 
 
 def validate_review_payload(
@@ -94,9 +102,18 @@ def format_review_body(
     summary: str,
     findings: list[dict[str, Any]],
     overridden: bool,
+    summary_he: str,
 ) -> str:
     lines = [
         f"## {reviewer_name} review: `{verdict}`",
+        "",
+        "### סיכום לבעל המוצר",
+        "",
+        '<div dir="rtl">',
+        "",
+        summary_he,
+        "",
+        "</div>",
         "",
         summary,
     ]
@@ -213,13 +230,21 @@ def main() -> int:
         print(raw_output[:2000], file=sys.stderr)
         return 1
 
+    summary_he = extract_summary_he(payload)
     verdict, overridden = enforce_verdict(verdict, findings)
     previous_rejections = count_previous_rejections(repo, pr_number, app_slug)
 
     if verdict == "CHANGES_REQUESTED" and previous_rejections + 1 >= ROUND_LIMIT:
         add_needs_human_label(repo, pr_number)
 
-    body = format_review_body(reviewer_name, verdict, summary, findings, overridden)
+    body = format_review_body(
+        reviewer_name,
+        verdict,
+        summary,
+        findings,
+        overridden,
+        summary_he=summary_he,
+    )
     post_review(repo, pr_number, head_sha, verdict, body)
 
     if verdict == "APPROVED":
