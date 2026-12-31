@@ -65,45 +65,63 @@ def test_reviewers_use_different_primary_models() -> None:
     assert len(models) == len(REVIEWERS)
 
 
-def run_log_step(reviewer: str, workdir: Path, stdout: str | None) -> tuple[str, str]:
-    script = textwrap.dedent(step(review_job(reviewer), "primary-log").split("run: |\n")[1])
+def run_log_step(
+    reviewer: str, step_id: str, workdir: Path, stdout: str | None
+) -> tuple[int, str, str]:
+    script = textwrap.dedent(step(review_job(reviewer), step_id).split("run: |\n")[1])
+    artifacts = workdir / "gemini-artifacts"
+    artifacts.mkdir()
     if stdout is not None:
-        artifacts = workdir / "gemini-artifacts"
-        artifacts.mkdir()
         (artifacts / "stdout.log").write_text(stdout, encoding="utf-8")
-        (artifacts / "stderr.log").write_text(
-            'warning\n{"error": {"type": "ApiError", "code": 503, "message": "hidden"}}\n',
-            encoding="utf-8",
-        )
+    (artifacts / "stderr.log").write_text(
+        'warning\n{"error": {"type": "ApiError", "code": 503, "message": "hidden"}}\n',
+        encoding="utf-8",
+    )
     output = workdir / "github-output"
     output.touch()
     result = subprocess.run(
         ["bash", "-eo", "pipefail", "-c", script.replace("pkill", "true")],
         cwd=workdir,
-        env={**os.environ, "GITHUB_OUTPUT": str(output)},
+        env={**os.environ, "GITHUB_OUTPUT": str(output), "ATTEMPT_OUTCOME": "success"},
         text=True,
         capture_output=True,
-        check=True,
+        check=False,
     )
-    return result.stdout, output.read_text(encoding="utf-8")
+    return result.returncode, result.stdout, output.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("reviewer", REVIEWERS)
+@pytest.mark.parametrize("step_id", ["primary-log", "fallback-log"])
 @pytest.mark.parametrize(
     ("stdout", "usable"),
     [
         ('{"response": "{}", "stats": {"models": {}}}', True),
         ('{"response": ""}', False),
+        ('{"response": "  \\n "}', False),
+        ('{"response": ["x"]}', False),
         ("not json", False),
         (None, False),
     ],
 )
-def test_log_step_marks_only_non_empty_responses_usable(
-    reviewer: str, stdout: str | None, usable: bool, tmp_path: Path
+def test_log_step_marks_only_non_blank_text_usable(
+    reviewer: str, step_id: str, stdout: str | None, usable: bool, tmp_path: Path
 ) -> None:
-    log, output = run_log_step(reviewer, tmp_path, stdout)
-    assert ("usable=true" in output) is usable
+    code, log, output = run_log_step(reviewer, step_id, tmp_path, stdout)
+    assert f"usable={str(usable).lower()}" in output
+    assert code == (1 if step_id == "fallback-log" and not usable else 0)
+    assert '"code":503' in log
     assert "hidden" not in log
     assert not (tmp_path / "gemini-artifacts").exists()
-    if stdout is not None:
-        assert '"code":503' in log
+
+
+@pytest.mark.parametrize("reviewer", REVIEWERS)
+def test_summary_and_model_outputs_follow_the_same_attempt(reviewer: str) -> None:
+    job = review_job(reviewer)
+    assert (
+        "summary: ${{ steps.fallback.outcome == 'skipped' && steps.primary.outputs.summary "
+        "|| steps.fallback.outputs.summary }}"
+    ) in job
+    assert (
+        "model: ${{ steps.fallback.outcome == 'skipped' && env.PRIMARY_MODEL "
+        "|| env.FALLBACK_MODEL }}"
+    ) in job
