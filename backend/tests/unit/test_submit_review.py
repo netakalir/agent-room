@@ -308,3 +308,22 @@ def test_format_review_body_names_only_well_formed_models(model: str, shown: boo
     )
     assert ("Reviewed by" in body) is shown
     assert "injected" not in body
+
+
+def test_main_puts_review_model_into_posted_body(monkeypatch: pytest.MonkeyPatch) -> None:
+    posted: list[str] = []
+    for name, value in {
+        "REVIEW_RAW_OUTPUT": '{"verdict": "APPROVED", "summary": "Ok", "findings": []}',
+        "REVIEWER_NAME": "bug-hunter",
+        "REVIEW_MODEL": "gemini-3.8-flash",
+        "APP_SLUG": "bug-hunter",
+        "PR_NUMBER": "7",
+        "REPO": "org/repo",
+        "HEAD_SHA": "deadbeef",
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(sr, "count_previous_rejections", lambda *_args: 0)
+    monkeypatch.setattr(sr, "post_review", lambda *args: posted.append(args[-1]))
+
+    assert sr.main() == 0
+    assert "Reviewed by `gemini-3.8-flash`." in posted[0]

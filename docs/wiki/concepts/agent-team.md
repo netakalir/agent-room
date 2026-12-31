@@ -1,7 +1,7 @@
 ---
 title: איך בנוי צוות הסוכנים
 tags: [agent-room, concept, agents, github, security]
-sources: [AR-43, AR-48, AR-50, AR-51, AR-52, AR-53, AR-54]
+sources: [AR-43, AR-48, AR-50, AR-51, AR-52, AR-53, AR-54, AR-55]
 last_updated: 2026-12-31
 ---
 

@@ -23,7 +23,7 @@ jobs:
       REVIEW_SETTINGS: |-
         {
           "model": {
-            "maxSessionTurns": 12
+            "maxSessionTurns": 15
           },
           "tools": {
             "core": [
@@ -104,6 +104,7 @@ jobs:
           prompt: ${{ env.REVIEW_PROMPT }}
 
       - name: Log primary attempt and stop leftover processes
+        id: primary-log
         if: "!cancelled() && steps.primary.outcome != 'skipped'"
         env:
           ATTEMPT_MODEL: ${{ env.PRIMARY_MODEL }}
@@ -111,9 +112,12 @@ jobs:
         run: |
           pkill -f '[g]emini --yolo' || true
           echo "primary model=${ATTEMPT_MODEL} outcome=${ATTEMPT_OUTCOME}"
+          if jq -e '(.response // "") | length > 0' gemini-artifacts/stdout.log >/dev/null 2>&1; then
+            echo "usable=true" >> "${GITHUB_OUTPUT}"
+          fi
           if [ -f gemini-artifacts/stdout.log ]; then
             jq -c '{stats: (.stats.models // "unavailable")}' gemini-artifacts/stdout.log || echo "stdout is not JSON"
-            jq -c '.error // empty | {type, code}' gemini-artifacts/stderr.log 2>/dev/null || echo "stderr is not JSON"
+            sed -n '/^{/,$p' gemini-artifacts/stderr.log | jq -c '.error // empty | {type, code}' 2>/dev/null || echo "no structured error"
           else
             echo "no CLI output: the attempt stopped before the CLI finished"
           fi
@@ -121,7 +125,7 @@ jobs:
 
       - name: Run Gemini bug-hunter review (fallback)
         id: fallback
-        if: "!cancelled() && (steps.primary.outcome != 'success' || steps.primary.outputs.summary == '')"
+        if: "!cancelled() && (steps.primary.outcome == 'failure' || (steps.primary.outcome == 'success' && steps.primary-log.outputs.usable != 'true'))"
         timeout-minutes: 7
         uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
         env:
@@ -134,6 +138,7 @@ jobs:
           prompt: ${{ env.REVIEW_PROMPT }}
 
       - name: Log fallback attempt and stop leftover processes
+        id: fallback-log
         if: "!cancelled() && steps.fallback.outcome != 'skipped'"
         env:
           ATTEMPT_MODEL: ${{ env.FALLBACK_MODEL }}
@@ -141,9 +146,12 @@ jobs:
         run: |
           pkill -f '[g]emini --yolo' || true
           echo "fallback model=${ATTEMPT_MODEL} outcome=${ATTEMPT_OUTCOME}"
+          if jq -e '(.response // "") | length > 0' gemini-artifacts/stdout.log >/dev/null 2>&1; then
+            echo "usable=true" >> "${GITHUB_OUTPUT}"
+          fi
           if [ -f gemini-artifacts/stdout.log ]; then
             jq -c '{stats: (.stats.models // "unavailable")}' gemini-artifacts/stdout.log || echo "stdout is not JSON"
-            jq -c '.error // empty | {type, code}' gemini-artifacts/stderr.log 2>/dev/null || echo "stderr is not JSON"
+            sed -n '/^{/,$p' gemini-artifacts/stderr.log | jq -c '.error // empty | {type, code}' 2>/dev/null || echo "no structured error"
           else
             echo "no CLI output: the attempt stopped before the CLI finished"
           fi
@@ -257,7 +265,7 @@ jobs:
       REVIEW_SETTINGS: |-
         {
           "model": {
-            "maxSessionTurns": 12
+            "maxSessionTurns": 15
           },
           "tools": {
             "core": [
@@ -338,6 +346,7 @@ jobs:
           prompt: ${{ env.REVIEW_PROMPT }}
 
       - name: Log primary attempt and stop leftover processes
+        id: primary-log
         if: "!cancelled() && steps.primary.outcome != 'skipped'"
         env:
           ATTEMPT_MODEL: ${{ env.PRIMARY_MODEL }}
@@ -345,9 +354,12 @@ jobs:
         run: |
           pkill -f '[g]emini --yolo' || true
           echo "primary model=${ATTEMPT_MODEL} outcome=${ATTEMPT_OUTCOME}"
+          if jq -e '(.response // "") | length > 0' gemini-artifacts/stdout.log >/dev/null 2>&1; then
+            echo "usable=true" >> "${GITHUB_OUTPUT}"
+          fi
           if [ -f gemini-artifacts/stdout.log ]; then
             jq -c '{stats: (.stats.models // "unavailable")}' gemini-artifacts/stdout.log || echo "stdout is not JSON"
-            jq -c '.error // empty | {type, code}' gemini-artifacts/stderr.log 2>/dev/null || echo "stderr is not JSON"
+            sed -n '/^{/,$p' gemini-artifacts/stderr.log | jq -c '.error // empty | {type, code}' 2>/dev/null || echo "no structured error"
           else
             echo "no CLI output: the attempt stopped before the CLI finished"
           fi
@@ -355,7 +367,7 @@ jobs:
 
       - name: Run Gemini architect review (fallback)
         id: fallback
-        if: "!cancelled() && (steps.primary.outcome != 'success' || steps.primary.outputs.summary == '')"
+        if: "!cancelled() && (steps.primary.outcome == 'failure' || (steps.primary.outcome == 'success' && steps.primary-log.outputs.usable != 'true'))"
         timeout-minutes: 7
         uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
         env:
@@ -368,6 +380,7 @@ jobs:
           prompt: ${{ env.REVIEW_PROMPT }}
 
       - name: Log fallback attempt and stop leftover processes
+        id: fallback-log
         if: "!cancelled() && steps.fallback.outcome != 'skipped'"
         env:
           ATTEMPT_MODEL: ${{ env.FALLBACK_MODEL }}
@@ -375,9 +388,12 @@ jobs:
         run: |
           pkill -f '[g]emini --yolo' || true
           echo "fallback model=${ATTEMPT_MODEL} outcome=${ATTEMPT_OUTCOME}"
+          if jq -e '(.response // "") | length > 0' gemini-artifacts/stdout.log >/dev/null 2>&1; then
+            echo "usable=true" >> "${GITHUB_OUTPUT}"
+          fi
           if [ -f gemini-artifacts/stdout.log ]; then
             jq -c '{stats: (.stats.models // "unavailable")}' gemini-artifacts/stdout.log || echo "stdout is not JSON"
-            jq -c '.error // empty | {type, code}' gemini-artifacts/stderr.log 2>/dev/null || echo "stderr is not JSON"
+            sed -n '/^{/,$p' gemini-artifacts/stderr.log | jq -c '.error // empty | {type, code}' 2>/dev/null || echo "no structured error"
           else
             echo "no CLI output: the attempt stopped before the CLI finished"
           fi

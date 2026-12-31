@@ -1,7 +1,7 @@
 ---
 title: יומן
 tags: [agent-room, log]
-last_updated: 2026-12-30
+last_updated: 2026-12-31
 ---
 
 # יומן פעולות

@@ -1,4 +1,7 @@
+import os
 import re
+import subprocess
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -30,8 +33,9 @@ def test_primary_attempt_is_bounded_and_does_not_fail_the_job(reviewer: str) -> 
 def test_fallback_runs_only_on_technical_failure_and_can_fail_the_job(reviewer: str) -> None:
     fallback = step(review_job(reviewer), "fallback")
     assert (
-        "if: \"!cancelled() && (steps.primary.outcome != 'success' "
-        "|| steps.primary.outputs.summary == '')\""
+        "if: \"!cancelled() && (steps.primary.outcome == 'failure' "
+        "|| (steps.primary.outcome == 'success' "
+        "&& steps.primary-log.outputs.usable != 'true'))\""
     ) in fallback
     assert "timeout-minutes:" in fallback
     assert "continue-on-error" not in fallback
@@ -59,3 +63,47 @@ def test_fallback_model_differs_from_primary(reviewer: str) -> None:
 def test_reviewers_use_different_primary_models() -> None:
     models = {re.search(r"PRIMARY_MODEL: (\S+)", review_job(r)).group(1) for r in REVIEWERS}
     assert len(models) == len(REVIEWERS)
+
+
+def run_log_step(reviewer: str, workdir: Path, stdout: str | None) -> tuple[str, str]:
+    script = textwrap.dedent(step(review_job(reviewer), "primary-log").split("run: |\n")[1])
+    if stdout is not None:
+        artifacts = workdir / "gemini-artifacts"
+        artifacts.mkdir()
+        (artifacts / "stdout.log").write_text(stdout, encoding="utf-8")
+        (artifacts / "stderr.log").write_text(
+            'warning\n{"error": {"type": "ApiError", "code": 503, "message": "hidden"}}\n',
+            encoding="utf-8",
+        )
+    output = workdir / "github-output"
+    output.touch()
+    result = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", script.replace("pkill", "true")],
+        cwd=workdir,
+        env={**os.environ, "GITHUB_OUTPUT": str(output)},
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    return result.stdout, output.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("reviewer", REVIEWERS)
+@pytest.mark.parametrize(
+    ("stdout", "usable"),
+    [
+        ('{"response": "{}", "stats": {"models": {}}}', True),
+        ('{"response": ""}', False),
+        ("not json", False),
+        (None, False),
+    ],
+)
+def test_log_step_marks_only_non_empty_responses_usable(
+    reviewer: str, stdout: str | None, usable: bool, tmp_path: Path
+) -> None:
+    log, output = run_log_step(reviewer, tmp_path, stdout)
+    assert ("usable=true" in output) is usable
+    assert "hidden" not in log
+    assert not (tmp_path / "gemini-artifacts").exists()
+    if stdout is not None:
+        assert '"code":503' in log
