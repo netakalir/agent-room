@@ -290,3 +290,21 @@ def test_main_posts_review_with_fallback_when_summary_he_missing(
     assert sr.main() == 0
     assert len(bodies) == 1
     assert sr.MISSING_SUMMARY_HE in bodies[0]
+
+
+@pytest.mark.parametrize(
+    ("model", "shown"),
+    [("gemini-3.8-flash", True), ("", False), ("bad`\n## injected", False)],
+)
+def test_format_review_body_names_only_well_formed_models(model: str, shown: bool) -> None:
+    body = sr.format_review_body(
+        "bug-hunter",
+        "APPROVED",
+        "Clean.",
+        [],
+        overridden=False,
+        summary_he=sr.MISSING_SUMMARY_HE,
+        model=model,
+    )
+    assert ("Reviewed by" in body) is shown
+    assert "injected" not in body

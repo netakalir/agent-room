@@ -11,6 +11,7 @@ BLOCKING_SEVERITIES = {"blocker", "major"}
 NEEDS_HUMAN_LABEL = "needs-human"
 ROUND_LIMIT = 3
 MISSING_SUMMARY_HE = "לא צורף סיכום בעברית."
+MODEL_NAME_RE = re.compile(r"\A[a-z0-9.-]{1,64}\Z")
 FENCED_JSON_RE = re.compile(r"\A```(?:json)?\s*\n(.*?)\n```\Z", re.DOTALL)
 
 
@@ -103,6 +104,7 @@ def format_review_body(
     findings: list[dict[str, Any]],
     overridden: bool,
     summary_he: str,
+    model: str = "",
 ) -> str:
     lines = [
         f"## {reviewer_name} review: `{verdict}`",
@@ -117,6 +119,8 @@ def format_review_body(
         "",
         summary,
     ]
+    if MODEL_NAME_RE.match(model):
+        lines.extend(["", f"Reviewed by `{model}`."])
     if overridden:
         note = (
             "Verdict was downgraded from `APPROVED` to `CHANGES_REQUESTED` "
@@ -244,6 +248,7 @@ def main() -> int:
         findings,
         overridden,
         summary_he=summary_he,
+        model=os.environ.get("REVIEW_MODEL", ""),
     )
     post_review(repo, pr_number, head_sha, verdict, body)
 
